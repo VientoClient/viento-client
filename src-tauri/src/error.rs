@@ -75,3 +75,9 @@ impl From<reqwest::Error> for AppError {
 }
 
 pub type AppResult<T> = Result<T, AppError>;
+
+impl From<serde_json::Error> for AppError {
+    fn from(e: serde_json::Error) -> Self {
+        AppError::Other(format!("bad response: {e}"))
+    }
+}

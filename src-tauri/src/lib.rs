@@ -1072,6 +1072,10 @@ async fn apply_perf_to_profile(app: &tauri::AppHandle, state: &AppState, p: &pro
     extras::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, &extras::EMOTES, emotes).await?;
     extras::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, &extras::COSMETICS, cosmetics).await?;
     extras::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, &extras::SKINS, skins).await?;
+    if skins && extras::SKINS.loaders.contains(&p.loader.as_str()) {
+        let list = skins::overrides(&state.layout().await.root);
+        skins::write_overrides(&state.http, &dir, &list).await;
+    }
     // Borderless fullscreen: the Viento HUD does it itself, and 26.x is borderless on Windows by default.
     let hud_borderless = hud_on && hud::supported(&p.mc_version, &p.loader);
     let need = !hud_borderless && !p.mc_version.starts_with("26.");
@@ -1090,13 +1094,56 @@ async fn skin_profile(app: tauri::AppHandle, state: State<'_, AppState>) -> AppR
 async fn skin_upload(app: tauri::AppHandle, state: State<'_, AppState>, path: String, variant: String) -> AppResult<skins::Profile> {
     let p = active_player(&app, &state).await?;
     let variant = if variant == "slim" { "slim" } else { "classic" };
+    let root = state.layout().await.root;
+    if let Err(e) = skins::backup_current(&state.http, &p.access_token, &root).await {
+        eprintln!("skin backup failed: {e:?}");
+    }
     skins::upload(&state.http, &p.access_token, std::path::Path::new(&path), variant).await
 }
 
 #[tauri::command]
 async fn skin_reset(app: tauri::AppHandle, state: State<'_, AppState>) -> AppResult<skins::Profile> {
     let p = active_player(&app, &state).await?;
+    let root = state.layout().await.root;
+    if let Err(e) = skins::backup_current(&state.http, &p.access_token, &root).await {
+        eprintln!("skin backup failed: {e:?}");
+    }
     skins::reset(&state.http, &p.access_token).await
+}
+
+#[tauri::command]
+async fn skin_lookup(state: State<'_, AppState>, name: String, source: String) -> AppResult<Option<skins::Found>> {
+    Ok(skins::lookup(&state.http, name.trim(), &source).await?.map(|(f, _)| f))
+}
+
+#[tauri::command]
+async fn skin_backups(state: State<'_, AppState>) -> AppResult<Vec<skins::Backup>> {
+    Ok(skins::backups(&state.layout().await.root))
+}
+
+#[tauri::command]
+async fn skin_backup_now(app: tauri::AppHandle, state: State<'_, AppState>) -> AppResult<Vec<skins::Backup>> {
+    let p = active_player(&app, &state).await?;
+    let root = state.layout().await.root;
+    skins::backup_current(&state.http, &p.access_token, &root).await?;
+    Ok(skins::backups(&root))
+}
+
+#[tauri::command]
+async fn skin_backup_delete(state: State<'_, AppState>, file: String) -> AppResult<Vec<skins::Backup>> {
+    let root = state.layout().await.root;
+    skins::delete_backup(&root, &file)?;
+    Ok(skins::backups(&root))
+}
+
+#[tauri::command]
+async fn skin_overrides(state: State<'_, AppState>) -> AppResult<Vec<skins::Override>> {
+    Ok(skins::overrides(&state.layout().await.root))
+}
+
+#[tauri::command]
+async fn set_skin_overrides(state: State<'_, AppState>, list: Vec<skins::Override>) -> AppResult<Vec<skins::Override>> {
+    skins::set_overrides(&state.layout().await.root, &list)
 }
 
 #[tauri::command]
@@ -1796,7 +1843,7 @@ pub fn run() {
             // The window starts hidden (no white flash). Self-tests keep it hidden so
             // they never steal focus from other apps.
             let headless = cfg!(debug_assertions)
-                && ["VIENTO_SELFTEST_INSTALL", "VIENTO_SELFTEST_MODRINTH", "VIENTO_SELFTEST_MODPACK", "VIENTO_SELFTEST_PERF", "VIENTO_SELFTEST_SHARE", "VIENTO_SELFTEST_BRIDGE", "VIENTO_SELFTEST_RPC", "VIENTO_SELFTEST_PLAN"]
+                && ["VIENTO_SELFTEST_INSTALL", "VIENTO_SELFTEST_MODRINTH", "VIENTO_SELFTEST_MODPACK", "VIENTO_SELFTEST_PERF", "VIENTO_SELFTEST_SHARE", "VIENTO_SELFTEST_BRIDGE", "VIENTO_SELFTEST_RPC", "VIENTO_SELFTEST_PLAN", "VIENTO_SELFTEST_SKINS"]
                     .iter()
                     .any(|k| std::env::var(k).is_ok());
             #[cfg(debug_assertions)]
@@ -1832,6 +1879,33 @@ pub fn run() {
             #[cfg(debug_assertions)]
             if std::env::var("VIENTO_SELFTEST_MODPACK").is_ok() {
                 selftest_modpack(app.handle().clone());
+            }
+            #[cfg(debug_assertions)]
+            if let Ok(spec) = std::env::var("VIENTO_SELFTEST_SKINS") {
+                // name:source,name:source -> lookup each, then write them as in-game overrides into a temp profile
+                let h = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let st = h.state::<AppState>();
+                    let mut list = vec![];
+                    for item in spec.split(',') {
+                        let (name, source) = item.split_once(':').unwrap_or((item, "mojang"));
+                        match skins::lookup(&st.http, name, source).await {
+                            Ok(Some((f, b))) => println!("lookup {name}@{source}: {} {} bytes, cape {}", f.variant, b.len(), f.cape.is_some()),
+                            Ok(None) => println!("lookup {name}@{source}: none"),
+                            Err(e) => println!("lookup {name}@{source}: ERROR {e:?}"),
+                        }
+                        list.push(skins::Override { name: name.into(), source: source.into() });
+                    }
+                    let tmp = std::env::temp_dir().join("viento-skin-selftest");
+                    let _ = std::fs::remove_dir_all(&tmp);
+                    skins::write_overrides(&st.http, &tmp, &list).await;
+                    for sub in ["CustomSkinLoader/ExtraList", "CustomSkinLoader/VientoSkins/skins"] {
+                        let names: Vec<String> = std::fs::read_dir(tmp.join(sub)).map(|r| r.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
+                        println!("{sub}: {names:?}");
+                    }
+                    println!("SELFTEST SKINS DONE");
+                    h.exit(0);
+                });
             }
             #[cfg(debug_assertions)]
             if std::env::var("VIENTO_SELFTEST_PLAN").is_ok() {
@@ -1891,6 +1965,12 @@ pub fn run() {
             hud_supported,
             get_news,
             skin_profile,
+            skin_lookup,
+            skin_backups,
+            skin_backup_now,
+            skin_backup_delete,
+            skin_overrides,
+            set_skin_overrides,
             skin_upload,
             skin_reset,
             cape_set,

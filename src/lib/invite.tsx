@@ -233,7 +233,7 @@ export function VientoAccountForm({ initial, onSaved }: { initial?: VientoAccoun
 function WelcomeScreen({ onDone }: { onDone: () => void }) {
   const t = tr.vaccount;
   const { login, busy, step, error } = useAccounts();
-  const { setVAccount } = useInvite();
+  const { setVAccount, isDev } = useInvite();
   const [showForm, setShowForm] = useState(false);
   return (
     <div className="h-full grid place-items-center p-6 bg-[#0a0e13] overflow-y-auto">
@@ -242,7 +242,7 @@ function WelcomeScreen({ onDone }: { onDone: () => void }) {
           <h1 className="text-xl font-bold">{t.welcome}</h1>
           <p className="text-xs text-muted mt-1">{t.welcomeSub}</p>
         </div>
-        <div className="grid md:grid-cols-2 gap-4">
+        <div className={`grid gap-4 ${isDev ? "md:grid-cols-2" : "max-w-sm mx-auto"}`}>
           <div className="rounded-2xl bg-panel border border-line p-5 space-y-3 flex flex-col">
             <div className="font-semibold flex items-center gap-2">
               <LogIn size={16} className="text-accent" /> {t.msTitle}
@@ -258,6 +258,7 @@ function WelcomeScreen({ onDone }: { onDone: () => void }) {
             </button>
             {error && <p className="text-[11px] text-red-300">{error.detail}</p>}
           </div>
+          {isDev && (
           <div className="rounded-2xl bg-panel border border-line p-5 space-y-3">
             <div className="font-semibold flex items-center gap-2">
               <UserPlus size={16} className="text-accent" /> {t.vTitle}
@@ -274,6 +275,7 @@ function WelcomeScreen({ onDone }: { onDone: () => void }) {
               </button>
             )}
           </div>
+          )}
         </div>
         <div className="text-center">
           <button onClick={onDone} className="text-xs text-muted hover:text-text underline">

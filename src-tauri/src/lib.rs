@@ -1,5 +1,6 @@
 // Viento Client - Rust backend entry point.
 
+mod conflicts;
 mod accounts;
 mod auth;
 mod bridge;
@@ -350,6 +351,14 @@ async fn delete_profile(state: State<'_, AppState>, id: String, delete_files: bo
 async fn duplicate_profile(state: State<'_, AppState>, id: String, name: String) -> AppResult<profiles::Profile> {
     let _g = state.profiles_lock.lock().await;
     state.profiles().await.duplicate(&id, &name)
+}
+
+/// Viento's automatic mods that were not added because the player has the same or an alternative mod.
+#[tauri::command]
+async fn profile_skipped(state: State<'_, AppState>, id: String) -> AppResult<Vec<conflicts::Skipped>> {
+    let store = state.profiles().await;
+    store.get(&id)?;
+    Ok(conflicts::skipped(&store.dir(&id)))
 }
 
 #[tauri::command]
@@ -1783,6 +1792,16 @@ fn selftest(app: tauri::AppHandle, version: String) {
                                     Err(e) => println!("EXTRA {} FAILED: {e}", ex.key),
                                 }
                             }
+                            // Conflict test: a player's own borderless mod must replace ours.
+                            if let Ok(jar) = std::env::var("VIENTO_SELFTEST_CONFLICT_JAR") {
+                                let _ = std::fs::copy(&jar, d.join("mods").join("player-borderless.jar"));
+                                let _ = extras::ensure(&app, &state.http, &d, mc, loader, &extras::BORDERLESS, true).await;
+                                let files: Vec<String> = std::fs::read_dir(d.join("mods"))
+                                    .map(|r| r.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+                                    .unwrap_or_default();
+                                let sk: Vec<String> = conflicts::skipped(&d).into_iter().map(|s| format!("{} <- {}", s.key, s.because)).collect();
+                                println!("conflict: mods = {files:?} skipped = {sk:?}");
+                            }
                             let _ = std::fs::remove_dir_all(&d);
                         }
                         0
@@ -1965,6 +1984,7 @@ pub fn run() {
             hud_supported,
             get_news,
             skin_profile,
+            profile_skipped,
             skin_lookup,
             skin_backups,
             skin_backup_now,

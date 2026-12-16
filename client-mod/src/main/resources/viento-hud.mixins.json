@@ -1,6 +1,7 @@
 {
   "required": true,
   "package": "gg.viento.hud.mixin",
+  "plugin": "gg.viento.hud.mixin.VientoMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "client": ["GameRendererMixin", "MouseMixin", "SimpleOptionAccessor", "InGameHudMixin", "BossBarHudMixin", "ChatHudMixin", "KeyboardMixin", "WindowMixin"],
   "injectors": { "defaultRequire": 1 }

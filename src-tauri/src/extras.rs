@@ -5,6 +5,7 @@
 //   (Ely.by, TLauncher, ...) for players without a Mojang skin. Display only; login stays Microsoft.
 // Nothing here is sold. Viento only removes files it added itself (.viento/extras.json).
 
+use crate::conflicts;
 use crate::error::{AppError, AppResult};
 use crate::modrinth;
 use reqwest::Client;
@@ -58,8 +59,24 @@ pub async fn ensure(app: &AppHandle, http: &Client, dir: &Path, mc: &str, loader
             rec.remove(extra.key);
             save(dir, &rec)?;
         }
+        conflicts::set_skipped(dir, extra.key, None);
         return Ok(());
     }
+    // The player's own copy or an alternative mod (e.g. another borderless mod) wins over ours.
+    let player = conflicts::player_mods(&mods, &ours);
+    let own = ours.first().map(|f| mods.join(f)).filter(|p| p.is_file());
+    if let Some(b) = conflicts::clash(&player, extra.key, own.as_deref()) {
+        for f in &ours {
+            let _ = std::fs::remove_file(mods.join(f));
+            let _ = std::fs::remove_file(mods.join(format!("{f}.disabled")));
+        }
+        if rec.remove(extra.key).is_some() {
+            save(dir, &rec)?;
+        }
+        conflicts::set_skipped(dir, extra.key, Some(&b));
+        return Ok(());
+    }
+    conflicts::set_skipped(dir, extra.key, None);
     if present {
         return Ok(()); // already there (or disabled by the player in the Mods page: respect that)
     }
@@ -74,6 +91,12 @@ pub async fn ensure(app: &AppHandle, http: &Client, dir: &Path, mc: &str, loader
     let names = modrinth::install(app, http, dir, "mod", mc, loader, extra.project, None).await?;
     // Record only the add-on itself; shared dependencies (Fabric API etc.) stay.
     if let Some(main) = names.first() {
+        // Same mod under another id spelling: now that the file is here, check its real ids.
+        if let Some(b) = conflicts::clash(&player, extra.key, Some(&mods.join(main))) {
+            let _ = std::fs::remove_file(mods.join(main));
+            conflicts::set_skipped(dir, extra.key, Some(&b));
+            return Ok(());
+        }
         rec.insert(extra.key.to_string(), vec![main.clone()]);
         save(dir, &rec)?;
     }

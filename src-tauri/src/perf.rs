@@ -166,8 +166,17 @@ pub async fn apply(
         }
     }
 
+    // Forget skip reasons of optimization mods that are no longer planned.
+    for s in crate::conflicts::skipped(profile_dir) {
+        if !["emotes", "skins", "cosmetics", "borderless"].contains(&s.key.as_str()) && !wanted.contains(&s.key.as_str()) {
+            crate::conflicts::set_skipped(profile_dir, &s.key, None);
+        }
+    }
+
     // Add the missing ones (skip mods the player installed themselves and mods without a build).
     if !wanted.is_empty() {
+        let ours: Vec<String> = st.by_slug.values().cloned().collect();
+        let player = crate::conflicts::player_mods(&mods_dir, &ours);
         let present: HashSet<String> = modrinth::list_installed(http, profile_dir, mc, loader, false)
             .await
             .unwrap_or_default()
@@ -175,6 +184,16 @@ pub async fn apply(
             .filter_map(|f| f.project_id)
             .collect();
         for slug in &wanted {
+            // The player's own copy or an alternative (OptiFine, Embeddium, Canary...) wins over ours.
+            let own = st.by_slug.get(*slug).map(|f| mods_dir.join(f)).filter(|p| p.is_file());
+            if let Some(b) = crate::conflicts::clash(&player, slug, own.as_deref()) {
+                if let Some(f) = st.by_slug.remove(*slug) {
+                    remove_file_variants(&mods_dir, &f)?;
+                }
+                crate::conflicts::set_skipped(profile_dir, slug, Some(&b));
+                continue;
+            }
+            crate::conflicts::set_skipped(profile_dir, slug, None);
             if let Some(f) = st.by_slug.get(*slug) {
                 if mods_dir.join(f).is_file() || mods_dir.join(format!("{f}.disabled")).is_file() {
                     continue; // ours, still there (or disabled by the player: respect that)
@@ -190,7 +209,12 @@ pub async fn apply(
             match modrinth::install(app, http, profile_dir, "mod", mc, loader, &v.project_id, Some(&v.id)).await {
                 Ok(names) => {
                     if let Some(main) = names.first() {
-                        st.by_slug.insert(slug.to_string(), main.clone());
+                        if let Some(b) = crate::conflicts::clash(&player, slug, Some(&mods_dir.join(main))) {
+                            remove_file_variants(&mods_dir, main)?;
+                            crate::conflicts::set_skipped(profile_dir, slug, Some(&b));
+                        } else {
+                            st.by_slug.insert(slug.to_string(), main.clone());
+                        }
                     }
                 }
                 Err(e) => eprintln!("optimization mod {slug} skipped: {e}"),

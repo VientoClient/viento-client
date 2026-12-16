@@ -314,6 +314,18 @@ export const en: Strings = {
     },
   },
   profileDetail: {
+    skippedTitle: "Your mods come first: Viento did not add these to this profile (the same or a similar mod is already there).",
+    skippedRow: "{mod}: your {file} is used instead",
+    skipNames: {
+      borderless: "Borderless fullscreen (Cubes Without Borders)",
+      emotes: "Emotecraft",
+      skins: "CustomSkinLoader",
+      cosmetics: "Cosmetica",
+      sodium: "Sodium",
+      "sodium-extra": "Sodium Extra",
+      iris: "Iris",
+      lithium: "Lithium",
+    },
     addMods: "Add mods",
     noMods: "No mods in this profile yet. Use \"Add mods\" to install from Modrinth or \"Add from file\" for files on your PC.",
     vanilla: "Vanilla profile: no mods. Choose Fabric, Quilt, NeoForge or Forge in Edit to use mods.",

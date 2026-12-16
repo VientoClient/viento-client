@@ -314,6 +314,18 @@ const trStrings = {
     },
   },
   profileDetail: {
+    skippedTitle: "Senin modların öncelikli: Viento bunları bu profile eklemedi (aynısı veya benzeri zaten var).",
+    skippedRow: "{mod}: yerine senin {file} kullanılıyor",
+    skipNames: {
+      borderless: "Çerçevesiz tam ekran (Cubes Without Borders)",
+      emotes: "Emotecraft",
+      skins: "CustomSkinLoader",
+      cosmetics: "Cosmetica",
+      sodium: "Sodium",
+      "sodium-extra": "Sodium Extra",
+      iris: "Iris",
+      lithium: "Lithium",
+    },
     addMods: "Mod ekle",
     noMods: "Bu profilde henüz mod yok. \"Mod ekle\" ile Modrinth'ten kur ya da \"Dosyadan ekle\" ile bilgisayarından ekle.",
     vanilla: "Vanilla profil: mod yüklenemez. Mod için Düzenle'den Fabric, Quilt, NeoForge veya Forge seç.",

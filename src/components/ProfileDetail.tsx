@@ -55,6 +55,12 @@ export function ProfileDetail({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  const [skipped, setSkipped] = useState<{ key: string; because: string }[]>([]);
+  useEffect(() => {
+    invoke<{ key: string; because: string }[]>("profile_skipped", { id: profile.id }).then(setSkipped).catch(() => {});
+  }, [profile.id]);
+  const skipName = (k: string) => (tr.profileDetail.skipNames as Record<string, string>)[k] ?? k;
+
   const [crashOpen, setCrashOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const run = async (key: string, fn: () => Promise<unknown>) => {
@@ -119,6 +125,16 @@ export function ProfileDetail({
 
         <div className="overflow-y-auto p-5 space-y-2 min-h-[200px]">
           {error && <p className="text-xs text-red-300 break-all">{error}</p>}
+          {skipped.length > 0 && (
+            <div className="rounded-lg border border-line bg-panel-2 p-3 text-xs space-y-1">
+              <p className="text-muted">{tr.profileDetail.skippedTitle}</p>
+              {skipped.map((s) => (
+                <p key={s.key}>
+                  {tr.profileDetail.skippedRow.replace("{mod}", skipName(s.key)).replace("{file}", s.because)}
+                </p>
+              ))}
+            </div>
+          )}
           {items === null && <Loader2 size={18} className="animate-spin text-muted" />}
           {items !== null && mods.length === 0 && (
             <p className="text-sm text-muted">{modded ? tr.profileDetail.noMods : tr.profileDetail.vanilla}</p>

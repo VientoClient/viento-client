@@ -807,7 +807,12 @@ public final class Modules {
         public void render(GuiGraphicsExtractor ctx, Minecraft mc) { }
 
         /** Called every tick with the key state. */
+        /** A zoom mod of the player's own is installed: ours stays off so the C key does one thing. */
+        public static final boolean OTHER_ZOOM = java.util.stream.Stream.of("ok_zoomer", "okzoomer", "zoomify", "logical_zoom", "wi_zoom", "zoomer_boomer", "simple_zoom")
+            .anyMatch(net.fabricmc.loader.api.FabricLoader.getInstance()::isModLoaded);
+
         public void update(Minecraft mc, boolean down) {
+            if (OTHER_ZOOM) down = false; // the player's own zoom mod (Ok Zoomer, Zoomify...) wins
             if (held && !down && !keepScroll.v) wheel = 1f;
             held = down;
             if (cinematic.v && down) {
@@ -821,7 +826,7 @@ public final class Modules {
 
         /** Mouse wheel while zooming: true = used (the hotbar does not scroll). */
         public boolean onWheel(double amount) {
-            if (!held || !scroll.v || amount == 0) return false;
+            if (OTHER_ZOOM || !held || !scroll.v || amount == 0) return false;
             wheel *= amount > 0 ? 1.25f : 0.8f;
             float total = level.v * wheel;
             if (total < 1.1f) wheel = 1.1f / level.v;

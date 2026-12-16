@@ -49,6 +49,15 @@ public final class Config {
                 if (o.has("brackets")) m.brackets = o.get("brackets").getAsBoolean();
                 if (o.has("chroma")) m.chroma = o.get("chroma").getAsBoolean();
                 if (o.has("zone") && m.zone != null) m.zone = o.get("zone").getAsString();
+                if (o.has("opts")) {
+                    JsonObject oo = o.getAsJsonObject("opts");
+                    for (Opt op : m.opts) {
+                        try {
+                            if (oo.has(op.key)) op.read(oo.get(op.key));
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
                 if (o.has("scale")) m.scale = Math.max(0.5f, Math.min(2f, o.get("scale").getAsFloat()));
             }
         } catch (Exception e) {
@@ -70,6 +79,11 @@ public final class Config {
             o.addProperty("chroma", m.chroma);
             o.addProperty("scale", m.scale);
             if (m.zone != null) o.addProperty("zone", m.zone);
+            if (!m.opts.isEmpty()) {
+                JsonObject oo = new JsonObject();
+                for (Opt op : m.opts) oo.add(op.key, op.write());
+                o.add("opts", oo);
+            }
             root.add(m.id, o);
         }
         root.add("_menu", gg.viento.hud.screen.MenuStyle.write());

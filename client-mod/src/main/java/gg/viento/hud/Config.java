@@ -32,6 +32,27 @@ public final class Config {
         }
     }
 
+    private static Boolean exclusive;
+
+    /** Window mode, read straight from the file because the window can exist before the mod initializer runs. */
+    public static boolean exclusiveFullscreen() {
+        if (exclusive == null) {
+            exclusive = false;
+            try {
+                if (Files.exists(file())) {
+                    JsonObject root = GSON.fromJson(Files.readString(file(), StandardCharsets.UTF_8), JsonObject.class);
+                    if (root.has("_window")) {
+                        JsonObject w = root.getAsJsonObject("_window");
+                        exclusive = w.has("exclusive") && w.get("exclusive").getAsBoolean();
+                    }
+                }
+            } catch (Exception e) {
+                VientoHud.LOG.warn("Could not read window mode", e);
+            }
+        }
+        return exclusive;
+    }
+
     public static void load() {
         try {
             if (!Files.exists(file())) return;
@@ -49,6 +70,15 @@ public final class Config {
                 if (o.has("brackets")) m.brackets = o.get("brackets").getAsBoolean();
                 if (o.has("chroma")) m.chroma = o.get("chroma").getAsBoolean();
                 if (o.has("zone") && m.zone != null) m.zone = o.get("zone").getAsString();
+                if (o.has("opts")) {
+                    JsonObject oo = o.getAsJsonObject("opts");
+                    for (Opt op : m.opts) {
+                        try {
+                            if (oo.has(op.key)) op.read(oo.get(op.key));
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
                 if (o.has("scale")) m.scale = Math.max(0.5f, Math.min(2f, o.get("scale").getAsFloat()));
             }
         } catch (Exception e) {
@@ -70,9 +100,17 @@ public final class Config {
             o.addProperty("chroma", m.chroma);
             o.addProperty("scale", m.scale);
             if (m.zone != null) o.addProperty("zone", m.zone);
+            if (!m.opts.isEmpty()) {
+                JsonObject oo = new JsonObject();
+                for (Opt op : m.opts) oo.add(op.key, op.write());
+                o.add("opts", oo);
+            }
             root.add(m.id, o);
         }
         root.add("_menu", gg.viento.hud.screen.MenuStyle.write());
+        JsonObject w = new JsonObject();
+        w.addProperty("exclusive", exclusiveFullscreen());
+        root.add("_window", w);
         try {
             Files.writeString(file(), GSON.toJson(root), StandardCharsets.UTF_8);
         } catch (IOException e) {

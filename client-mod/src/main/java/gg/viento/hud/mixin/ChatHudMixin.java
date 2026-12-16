@@ -18,6 +18,6 @@ public abstract class ChatHudMixin {
     @ModifyVariable(method = "addMessage(Lnet/minecraft/text/Text;)V", at = @At("HEAD"), argsOnly = true, require = 0)
     private Text viento$timestamp(Text message) {
         if (!Modules.CHAT_TIME.active()) return message;
-        return Text.literal("[" + LocalTime.now().format(VIENTO_FMT) + "] ").formatted(Formatting.GRAY).append(message);
+        return Text.literal("[" + Modules.CHAT_TIME.stamp() + "] ").formatted(Formatting.GRAY).append(message);
     }
 }

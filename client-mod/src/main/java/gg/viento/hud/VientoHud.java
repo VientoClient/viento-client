@@ -52,7 +52,7 @@ public final class VientoHud implements ClientModInitializer {
             Timers.tick(mc);
             Shots.tick();
             Modules.updateServer(mc);
-            Modules.ZOOM.held = Modules.ZOOM.active() && zoomKey.isPressed() && mc.currentScreen == null;
+            Modules.ZOOM.update(mc, Modules.ZOOM.active() && zoomKey.isPressed() && mc.currentScreen == null);
             Modules.FULLBRIGHT.sync(mc);
             Modules.TOGGLE_SNEAK.sync(mc);
             for (HudModule m : Modules.ALL) {

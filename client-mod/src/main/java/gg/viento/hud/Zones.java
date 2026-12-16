@@ -40,4 +40,17 @@ public final class Zones {
             return "--:--";
         }
     }
+
+    /** Formatted time: 24h or 12h, optional seconds, optional city prefix for other zones. */
+    public static String time(String zone, boolean h24, boolean seconds, boolean showCity) {
+        try {
+            boolean local = zone == null || zone.isEmpty();
+            ZoneId id = local ? ZoneId.systemDefault() : ZoneId.of(zone);
+            String pat = (h24 ? "HH:mm" : "h:mm") + (seconds ? ":ss" : "") + (h24 ? "" : " a");
+            String t = ZonedDateTime.now(id).format(DateTimeFormatter.ofPattern(pat, java.util.Locale.ENGLISH));
+            return local || !showCity ? t : city(zone) + " " + t;
+        } catch (Exception e) {
+            return "--:--";
+        }
+    }
 }

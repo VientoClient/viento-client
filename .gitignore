@@ -43,3 +43,6 @@ client-mod-26/.gradle-home/
 client-mod-26/.tmp/
 client-mod-26/build/
 client-mod-26/run/
+
+/builds/
+/TekTus-ses-paneli-plan.txt

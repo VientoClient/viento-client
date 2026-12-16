@@ -66,6 +66,7 @@ export const en: Strings = {
     snapshots: "Snapshots",
     loader: "Mod loader",
     loaderVersion: "Loader version",
+    vanillaNote: "Vanilla profiles run without mods: no Viento HUD, zoom, Ely.by/TLauncher skins or optimization mods.",
     vanillaOnly: "Versions older than 1.12 run as vanilla (no mod loader). Pick 1.12 or newer for mods.",
     forgeOnly: "1.8.9 exception: only Forge is supported (for PvP players).",
     loaderLatest: "Latest stable (automatic)",
@@ -201,10 +202,13 @@ export const en: Strings = {
     contact: "Contact",
     version: "Version",
     license: "License",
-    extrasTitle: "Emotes and cosmetics",
+    extrasTitle: "Emotes, skins and cosmetics",
     emotes: "Emotes (Emotecraft)",
     emotesHint:
       "Adds the free Emotecraft mod to Fabric/Quilt profiles. Press B in game for the emote wheel. Players who have Emotecraft see each other's emotes.",
+    skins: "Ely.by and TLauncher skins (CustomSkinLoader)",
+    skinsHint:
+      "Shows Ely.by and TLauncher skins of players who have no Mojang skin (Mojang is checked first). Display only: sign-in stays Microsoft. Added to Fabric, Quilt, Forge and NeoForge profiles.",
     cosmetics: "Cosmetics (Cosmetica)",
     cosmeticsHint:
       "Free capes, hats and cosmetics (Cosmetica mod). It connects to Cosmetica's own servers; players using Cosmetica see each other's cosmetics. Viento never sells cosmetics.",

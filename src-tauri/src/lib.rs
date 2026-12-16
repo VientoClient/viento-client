@@ -1060,17 +1060,22 @@ async fn install_profile(app: tauri::AppHandle, state: State<'_, AppState>, id: 
 
 /// Brings one profile in line with the global performance mode and the Viento HUD setting.
 async fn apply_perf_to_profile(app: &tauri::AppHandle, state: &AppState, p: &profiles::Profile) -> AppResult<()> {
-    let (mode, hud_on, emotes, cosmetics, opt_on, cats) = {
+    let (mode, hud_on, emotes, cosmetics, skins, opt_on, cats) = {
         let s = state.settings.lock().await;
         let cats = s.hw_categories.clone().or_else(|| s.hardware.as_ref().map(hardware::classify)).unwrap_or_default();
-        (s.performance_mode.clone().unwrap_or_else(|| "normal".into()), s.viento_hud, s.emotes, s.cosmetics, s.optimization, cats)
+        (s.performance_mode.clone().unwrap_or_else(|| "normal".into()), s.viento_hud, s.emotes, s.cosmetics, s.skins, s.optimization, cats)
     };
     let dir = state.profiles().await.dir(&p.id);
     let (mods, opts) = if opt_on { (hardware::plan_mods(&cats), hardware::plan_options(&cats)) } else { (vec![], vec![]) };
     perf::apply(app, &state.http, &dir, &p.mc_version, &p.loader, &mode, &mods, &opts).await?;
     hud::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, hud_on, &mode).await?;
     extras::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, &extras::EMOTES, emotes).await?;
-    extras::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, &extras::COSMETICS, cosmetics).await
+    extras::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, &extras::COSMETICS, cosmetics).await?;
+    extras::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, &extras::SKINS, skins).await?;
+    // Borderless fullscreen: the Viento HUD does it itself, and 26.x is borderless on Windows by default.
+    let hud_borderless = hud_on && hud::supported(&p.mc_version, &p.loader);
+    let need = !hud_borderless && !p.mc_version.starts_with("26.");
+    extras::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, &extras::BORDERLESS, need).await
 }
 
 // ------------------------------------------------------------ skins
@@ -1720,7 +1725,7 @@ fn selftest(app: tauri::AppHandle, version: String) {
                                 Ok(()) => println!("hud jar: {} bytes", std::fs::metadata(d.join("mods/viento-hud.jar")).map(|m| m.len()).unwrap_or(0)),
                                 Err(e) => println!("HUD ENSURE FAILED: {e}"),
                             }
-                            for (ex, on) in [(&extras::EMOTES, true), (&extras::COSMETICS, true), (&extras::COSMETICS, false)] {
+                            for (ex, on) in [(&extras::EMOTES, true), (&extras::COSMETICS, true), (&extras::COSMETICS, false), (&extras::SKINS, true), (&extras::BORDERLESS, true)] {
                                 match extras::ensure(&app, &state.http, &d, mc, loader, ex, on).await {
                                     Ok(()) => {
                                         let files: Vec<String> = std::fs::read_dir(d.join("mods"))

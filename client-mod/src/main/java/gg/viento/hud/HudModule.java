@@ -36,6 +36,37 @@ public abstract class HudModule {
     /** Time zone for clock modules ("" = local), null = module has no zone setting. */
     public String zone = null;
 
+    /** Module-specific settings (see Opt); style settings above are shared by all HUD modules. */
+    public final java.util.List<Opt> opts = new java.util.ArrayList<>();
+
+    protected Opt.Bool bool(String key, boolean def) {
+        Opt.Bool o = new Opt.Bool(key, def);
+        opts.add(o);
+        return o;
+    }
+
+    protected Opt.Choice choice(String key, int def, String... values) {
+        Opt.Choice o = new Opt.Choice(key, def, values);
+        opts.add(o);
+        return o;
+    }
+
+    protected Opt.Num num(String key, float def, float min, float max, float step, String format) {
+        Opt.Num o = new Opt.Num(key, def, min, max, step, format);
+        opts.add(o);
+        return o;
+    }
+
+    /** True while the HUD editor is open (hidden-when-empty modules still show there). */
+    protected static boolean editing(MinecraftClient mc) {
+        return mc.currentScreen instanceof gg.viento.hud.screen.EditScreen;
+    }
+
+    /** True when the module draws a single text box (background and brackets apply). */
+    public boolean textBox() {
+        return true;
+    }
+
     public static final int[] COLORS = {
         0xFFE6EDF3, 0xFF3EC5E8, 0xFF7C8CFF, 0xFF3DDC97, 0xFFF5B546, 0xFFFF6B8B, 0xFFB57CFF, 0xFFFFFFFF
     };
@@ -128,14 +159,42 @@ public abstract class HudModule {
 
     /** Draws one line of text in the standard Viento box and records the size. */
     protected void box(DrawContext ctx, TextRenderer tr, String text) {
+        box(ctx, tr, text, textColor());
+    }
+
+    /** Same, with a value color (e.g. green/yellow/red FPS); chroma still wins. */
+    protected void box(DrawContext ctx, TextRenderer tr, String text, int col) {
         if (brackets) text = "[" + text + "]";
         int width = tr.getWidth(text) + 8;
         int height = tr.fontHeight + 6;
         if (background) {
             ctx.fill(x, y, x + width, y + height, BG);
         }
-        ctx.drawText(tr, text, x + 5, y + 4, textColor(), shadow);
+        ctx.drawText(tr, text, x + 5, y + 4, chroma ? textColor() : col, shadow);
         w = width;
         h = height;
+    }
+
+    /** Several lines in one box. */
+    protected void lines(DrawContext ctx, TextRenderer tr, java.util.List<String> rows) {
+        int width = 0;
+        for (String r : rows) width = Math.max(width, tr.getWidth(brackets ? "[" + r + "]" : r));
+        width += 8;
+        int lh = tr.fontHeight + 2;
+        int height = rows.size() * lh + 4;
+        if (background) ctx.fill(x, y, x + width, y + height, BG);
+        for (int i = 0; i < rows.size(); i++) {
+            String r = brackets ? "[" + rows.get(i) + "]" : rows.get(i);
+            ctx.drawText(tr, r, x + 5, y + 3 + i * lh, textColor(), shadow);
+        }
+        w = width;
+        h = height;
+    }
+
+    /** Green / yellow / red by thresholds (good when value is high unless lowIsGood). */
+    public static int grade(double value, double good, double ok, boolean lowIsGood) {
+        boolean g = lowIsGood ? value <= good : value >= good;
+        boolean o = lowIsGood ? value <= ok : value >= ok;
+        return g ? 0xFF3DDC97 : o ? 0xFFF5B546 : 0xFFFF6B6B;
     }
 }

@@ -24,6 +24,8 @@ pub struct Settings {
     pub emotes: bool,
     /// Cosmetica (free capes/cosmetics, third-party servers) on Fabric/Quilt profiles.
     pub cosmetics: bool,
+    /// CustomSkinLoader: show Ely.by / TLauncher skins of players without a Mojang skin.
+    pub skins: bool,
     /// Smart optimization: core optimization mods + mods/options for the PC's weak areas.
     pub optimization: bool,
     /// Last hardware scan (read locally, never sent anywhere).
@@ -44,6 +46,7 @@ impl Default for Settings {
             discord_rpc: true,
             emotes: true,
             cosmetics: false,
+            skins: true,
             optimization: true,
             hardware: None,
             hw_categories: None,

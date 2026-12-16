@@ -1,6 +1,8 @@
 // Optional free add-ons that Viento installs from Modrinth on Fabric/Quilt profiles:
 // - Emotes: Emotecraft (GPL-3.0, no account server; players with Emotecraft see each other's emotes)
 // - Cosmetics: Cosmetica (Apache-2.0, free capes/hats; talks to Cosmetica's own servers)
+// - Skins: CustomSkinLoader (GPL-3.0) shows skins from Mojang first, then other skin sites
+//   (Ely.by, TLauncher, ...) for players without a Mojang skin. Display only; login stays Microsoft.
 // Nothing here is sold. Viento only removes files it added itself (.viento/extras.json).
 
 use crate::error::{AppError, AppResult};
@@ -13,10 +15,17 @@ use tauri::AppHandle;
 pub struct Extra {
     pub key: &'static str,
     pub project: &'static str,
+    pub loaders: &'static [&'static str],
 }
 
-pub const EMOTES: Extra = Extra { key: "emotes", project: "pZ2wrerK" }; // Emotecraft
-pub const COSMETICS: Extra = Extra { key: "cosmetics", project: "s9hF9QGp" }; // Cosmetica
+const FABRIC_QUILT: &[&str] = &["fabric", "quilt"];
+pub const EMOTES: Extra = Extra { key: "emotes", project: "pZ2wrerK", loaders: FABRIC_QUILT }; // Emotecraft
+pub const COSMETICS: Extra = Extra { key: "cosmetics", project: "s9hF9QGp", loaders: FABRIC_QUILT }; // Cosmetica
+// CustomSkinLoader: its default load list already has Mojang first, then Ely.by and TLauncher.
+// Cubes Without Borders (MIT): borderless fullscreen where the Viento HUD (which has its own) is not
+// installed; an exclusive fullscreen window minimizes itself when another screen gets the focus.
+pub const BORDERLESS: Extra = Extra { key: "borderless", project: "ETlrkaYF", loaders: &["fabric", "quilt", "forge", "neoforge"] };
+pub const SKINS: Extra = Extra { key: "skins", project: "idMHQ4n2", loaders: &["fabric", "quilt", "forge", "neoforge"] };
 
 fn record_path(dir: &Path) -> std::path::PathBuf {
     dir.join(".viento").join("extras.json")
@@ -40,7 +49,7 @@ pub async fn ensure(app: &AppHandle, http: &Client, dir: &Path, mc: &str, loader
     let ours = rec.get(extra.key).cloned().unwrap_or_default();
     let present = ours.iter().any(|f| mods.join(f).is_file() || mods.join(format!("{f}.disabled")).is_file());
 
-    if !(enabled && (loader == "fabric" || loader == "quilt")) {
+    if !(enabled && extra.loaders.contains(&loader)) {
         if !ours.is_empty() {
             for f in &ours {
                 let _ = std::fs::remove_file(mods.join(f));

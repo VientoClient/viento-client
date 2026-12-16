@@ -18,6 +18,6 @@ public abstract class ChatHudMixin {
     @ModifyVariable(method = "addMessage", at = @At("HEAD"), argsOnly = true, ordinal = 0, require = 0)
     private Component viento$timestamp(Component message) {
         if (!Modules.CHAT_TIME.active()) return message;
-        return Component.literal("[" + LocalTime.now().format(VIENTO_FMT) + "] ").withStyle(ChatFormatting.GRAY).append(message);
+        return Component.literal("[" + Modules.CHAT_TIME.stamp() + "] ").withStyle(ChatFormatting.GRAY).append(message);
     }
 }

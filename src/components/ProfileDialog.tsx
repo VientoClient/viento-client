@@ -15,6 +15,9 @@ interface McVersion {
 /** Loaders that are implemented in the backend so far. */
 export const SUPPORTED_LOADERS: Loader[] = ["vanilla", "fabric", "quilt", "neoforge", "forge"];
 
+/** Mod loaders first (Fabric is the default), vanilla last. */
+const LOADER_ORDER: Loader[] = ["fabric", "quilt", "neoforge", "forge", "vanilla"];
+
 interface LoaderVersion {
   version: string;
   stable: boolean;
@@ -31,7 +34,7 @@ export function ProfileDialog({
 }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [version, setVersion] = useState(initial?.mc_version ?? "");
-  const [loader, setLoader] = useState<Loader>(initial?.loader ?? "vanilla");
+  const [loader, setLoader] = useState<Loader>(initial?.loader ?? "fabric");
   const [color, setColor] = useState(initial?.color ?? profileColors[0]);
   const [ramOverride, setRamOverride] = useState(initial?.ram_mb != null);
   const [ram, setRam] = useState(initial?.ram_mb ?? 4096);
@@ -149,7 +152,7 @@ export function ProfileDialog({
 
           <Field label={tr.profiles.loader}>
             <div className="grid grid-cols-5 gap-2">
-              {(Object.keys(loaderLabel) as Loader[]).map((l) => {
+              {LOADER_ORDER.map((l) => {
                 const ok = SUPPORTED_LOADERS.includes(l) && loaderOk(l);
                 return (
                   <button
@@ -168,6 +171,9 @@ export function ProfileDialog({
             </div>
           </Field>
 
+          {modsAllowed && loader === "vanilla" && (
+            <p className="-mt-3 text-[11px] text-muted">{tr.profiles.vanillaNote}</p>
+          )}
           {!modsAllowed && (
             <p className="-mt-3 text-[11px] text-muted">{forgeOnly ? tr.profiles.forgeOnly : tr.profiles.vanillaOnly}</p>
           )}

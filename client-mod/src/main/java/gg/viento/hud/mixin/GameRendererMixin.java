@@ -32,8 +32,9 @@ public abstract class GameRendererMixin {
 
     @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
     private void viento$zoom(Camera camera, float tickDelta, boolean changingFov, CallbackInfoReturnable<Float> cir) {
-        if (Modules.ZOOM.held) {
-            cir.setReturnValue(cir.getReturnValueF() / 4.0f);
+        float z = Modules.ZOOM.factor();
+        if (z != 1f) {
+            cir.setReturnValue(cir.getReturnValueF() / z);
         }
     }
 }

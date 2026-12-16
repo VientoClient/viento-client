@@ -12,8 +12,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class CameraMixin {
     @Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true)
     private void viento$zoom(float partialTicks, CallbackInfoReturnable<Float> cir) {
-        if (Modules.ZOOM.held) {
-            cir.setReturnValue(cir.getReturnValueF() / 4.0f);
+        float z = Modules.ZOOM.factor();
+        if (z != 1f) {
+            cir.setReturnValue(cir.getReturnValueF() / z);
         }
     }
 }

@@ -65,6 +65,7 @@ const trStrings = {
     snapshots: "Snapshot",
     loader: "Mod yükleyici",
     loaderVersion: "Yükleyici sürümü",
+    vanillaNote: "Vanilla profilde mod çalışmaz: Viento HUD, zoom, Ely.by/TLauncher skinleri ve optimizasyon modları olmaz.",
     vanillaOnly: "1.12'den eski sürümler vanilla (mod yükleyicisiz) açılır. Mod istiyorsan 1.12 veya daha yeni bir sürüm seç.",
     forgeOnly: "1.8.9 istisnası: PvP oyuncuları için sadece Forge desteklenir (Fabric/Quilt/NeoForge yok).",
     loaderLatest: "En son kararlı sürüm (otomatik)",
@@ -200,10 +201,13 @@ const trStrings = {
     contact: "İletişim",
     version: "Sürüm",
     license: "Lisans",
-    extrasTitle: "Emote ve kozmetik",
+    extrasTitle: "Emote, skin ve kozmetik",
     emotes: "Emote'lar (Emotecraft)",
     emotesHint:
       "Fabric/Quilt profillerine ücretsiz Emotecraft modunu ekler. Oyunda B tuşuyla emote çarkı açılır. Emotecraft kurulu oyuncular birbirinin emote'larını görür.",
+    skins: "Ely.by ve TLauncher skinleri (CustomSkinLoader)",
+    skinsHint:
+      "Mojang skini olmayan oyuncuların Ely.by ve TLauncher skinlerini görürsün (önce Mojang skini aranır). Sadece görüntü: giriş yine Microsoft ile. Fabric, Quilt, Forge ve NeoForge profillerine eklenir.",
     cosmetics: "Kozmetik (Cosmetica)",
     cosmeticsHint:
       "Ücretsiz pelerin, şapka ve kozmetikler (Cosmetica modu). Cosmetica'nın kendi sunucularına bağlanır; Cosmetica kullanan oyuncular birbirinin kozmetiklerini görür. Viento hiçbir kozmetik satmaz.",

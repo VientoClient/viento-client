@@ -35,6 +35,7 @@ interface SettingsData {
   discord_rpc?: boolean;
   emotes?: boolean;
   cosmetics?: boolean;
+  skins?: boolean;
 }
 interface SettingsView {
   settings: SettingsData;
@@ -54,6 +55,7 @@ export function SettingsPage() {
   const [rpc, setRpc] = useState(true);
   const [emotes, setEmotes] = useState(true);
   const [cosmetics, setCosmetics] = useState(false);
+  const [skins, setSkins] = useState(true);
   const [perfBusy, setPerfBusy] = useState(false);
   const [perfDone, setPerfDone] = useState(false);
 
@@ -81,6 +83,7 @@ export function SettingsPage() {
     setRpc(v.settings.discord_rpc ?? true);
     setEmotes(v.settings.emotes ?? true);
     setCosmetics(v.settings.cosmetics ?? false);
+    setSkins(v.settings.skins ?? true);
   };
 
   useEffect(() => {
@@ -100,6 +103,7 @@ export function SettingsPage() {
       discord_rpc: rpc,
       emotes,
       cosmetics,
+      skins,
     };
     apply(await invoke<SettingsView>("save_settings", { settings }));
     setSaved(true);
@@ -209,6 +213,10 @@ export function SettingsPage() {
           <input type="checkbox" checked={cosmetics} onChange={(e) => setCosmetics(e.target.checked)} className="accent-[#3ec5e8] w-4 h-4" />
         </Row>
         <p className="text-[11px] text-muted pb-3 leading-relaxed">{tr.settings.cosmeticsHint}</p>
+        <Row label={tr.settings.skins}>
+          <input type="checkbox" checked={skins} onChange={(e) => setSkins(e.target.checked)} className="accent-[#3ec5e8] w-4 h-4" />
+        </Row>
+        <p className="text-[11px] text-muted pb-3 leading-relaxed">{tr.settings.skinsHint}</p>
       </Section>
 
       <Section title="Discord">

@@ -30,12 +30,6 @@ public abstract class InGameHudMixin {
         if (!mc.options.getPerspective().isFirstPerson() || mc.options.hudHidden) return;
         int cx = ctx.getScaledWindowWidth() / 2;
         int cy = ctx.getScaledWindowHeight() / 2;
-        int c = HudModule.ACCENT;
-        // thin plus with a small gap, plus a center dot
-        ctx.fill(cx - 6, cy, cx - 2, cy + 1, c);
-        ctx.fill(cx + 2, cy, cx + 6, cy + 1, c);
-        ctx.fill(cx, cy - 6, cx + 1, cy - 2, c);
-        ctx.fill(cx, cy + 2, cx + 1, cy + 6, c);
-        ctx.fill(cx, cy, cx + 1, cy + 1, c);
+        Modules.CROSSHAIR.draw(ctx, cx, cy);
     }
 }

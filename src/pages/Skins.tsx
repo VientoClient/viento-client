@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Archive, Eraser, Loader2, Mail, Plus, RotateCcw, Search, Trash2, Upload, Users } from "lucide-react";
+import { Archive, Eraser, Pause, Play, Loader2, Mail, Plus, RotateCcw, Search, Trash2, Upload, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { SkinViewer } from "skinview3d";
 import { PageHeader } from "../components/PageHeader";
@@ -77,6 +77,7 @@ export function SkinsPage() {
   const editRef = useRef<HTMLCanvasElement>(null);
   const viewer = useRef<SkinViewer | null>(null);
   const [variant, setVariant] = useState<"classic" | "slim">("classic");
+  const [spin, setSpin] = useState(() => localStorage.getItem("viento.skinSpin") !== "0");
   const [color, setColor] = useState("#3ec5e8");
   const [erase, setErase] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -124,7 +125,7 @@ export function SkinsPage() {
 
   useEffect(() => {
     viewer.current = new SkinViewer({ canvas: viewRef.current!, width: 260, height: 360 });
-    viewer.current.autoRotate = true;
+    viewer.current.autoRotate = localStorage.getItem("viento.skinSpin") !== "0";
     // start with a blank Viento-colored template
     const c = ctx();
     c.fillStyle = "#c68642"; // head
@@ -160,6 +161,15 @@ export function SkinsPage() {
     refresh3d();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variant]);
+
+  useEffect(() => {
+    if (viewer.current) viewer.current.autoRotate = spin;
+    try {
+      localStorage.setItem("viento.skinSpin", spin ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  }, [spin]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -263,8 +273,16 @@ export function SkinsPage() {
     <div className="p-8">
       <PageHeader title={tr.skins.title} subtitle={tr.skins.subtitle} />
       <div className="mt-6 flex gap-6 flex-wrap">
-        <div className="rounded-2xl bg-panel border border-line p-3">
+        <div className="rounded-2xl bg-panel border border-line p-3 relative">
           <canvas ref={viewRef} />
+          <button
+            onClick={() => setSpin((v) => !v)}
+            title={spin ? tr.skins.spinOff : tr.skins.spinOn}
+            aria-label={spin ? tr.skins.spinOff : tr.skins.spinOn}
+            className="absolute top-4 right-4 h-8 w-8 grid place-items-center rounded-lg bg-panel-2/90 border border-line text-muted hover:text-text"
+          >
+            {spin ? <Pause size={14} /> : <Play size={14} />}
+          </button>
           <div className="flex gap-1 mt-2 p-1 rounded-lg bg-panel-2 border border-line">
             {(["classic", "slim"] as const).map((v) => (
               <button

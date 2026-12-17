@@ -207,6 +207,10 @@ export const en: Strings = {
     emotesHint:
       "Adds the free Emotecraft mod to Fabric/Quilt profiles. Press B in game for the emote wheel. Players who have Emotecraft see each other's emotes.",
     skins: "Ely.by and TLauncher skins (CustomSkinLoader)",
+    sharedTitle: "Game settings",
+    shared: "Same settings in every profile",
+    sharedHint:
+      "FOV, render distance (chunks), sound, graphics, mouse, key bindings and the Viento HUD layout are the same in every profile: change them in one, close the game, and the others start with them next time. 1.8-1.12 key bindings are kept apart (stored differently). Resource packs and the last server stay per profile.",
     skinsHint:
       "Shows Ely.by and TLauncher skins of players who have no Mojang skin (Mojang is checked first; on the Skins page you can pick a source for a specific player). Display only: sign-in stays Microsoft. Added to Fabric, Quilt, Forge and NeoForge profiles.",
     cosmetics: "Cosmetics (Cosmetica)",
@@ -417,6 +421,8 @@ export const en: Strings = {
     resetDone: "Skin reset to default.",
     capeDone: "Cape updated.",
     needApproval: "Changing skins unlocks once Mojang approves the app. For now you can draw and keep it as a PNG.",
+    spinOff: "Stop spinning",
+    spinOn: "Spin",
     findTitle: "Find a skin by player name",
     findHint: "Find a player's skin on Mojang, Ely.by or TLauncher and load it into the editor. Like it? Press \"Apply skin\" to wear it on your own account.",
     findPlaceholder: "Player name",

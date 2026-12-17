@@ -1,6 +1,7 @@
 // Viento Client - Rust backend entry point.
 
 mod conflicts;
+mod sharedopts;
 mod accounts;
 mod auth;
 mod bridge;
@@ -1428,8 +1429,13 @@ async fn launch_game(app: tauri::AppHandle, state: State<'_, AppState>, id: Stri
     // Sign-in and ownership check come first: no game without a verified account.
     let player = active_player(&app, &state).await?;
     let installed = install_profile_inner(&app, &state, &p).await?;
-    apply_perf_to_profile(&app, &state, &p).await?;
     let layout = state.layout().await;
+    let share = state.settings.lock().await.shared_options;
+    if share {
+        // Same FOV, render distance, keys, HUD layout... as the last game played (before optimization runs).
+        sharedopts::import(&layout.root, &state.profiles().await.dir(&p.id), &p.mc_version);
+    }
+    apply_perf_to_profile(&app, &state, &p).await?;
     // Experimental loader bridges can break worlds: keep a daily backup of each world.
     let dir = state.profiles().await.dir(&p.id);
     if bridge::is_bridged(&dir) {
@@ -1448,7 +1454,8 @@ async fn launch_game(app: tauri::AppHandle, state: State<'_, AppState>, id: Stri
         let d = hist_dir.clone();
         let _ = tokio::task::spawn_blocking(move || modlist::record_launch(&d)).await;
     }
-    let pid = launch::spawn(app, java, args, cwd, Some(hist_dir))?;
+    let shared = share.then(|| (layout.root.clone(), p.mc_version.clone()));
+    let pid = launch::spawn(app, java, args, cwd, Some(hist_dir), shared)?;
     rpc::send(rpc::Msg::Playing { mc: p.mc_version.clone(), loader: p.loader.clone(), profile: p.name.clone() });
     let _g = state.profiles_lock.lock().await;
     state.profiles().await.touch_played(&p.id)?;

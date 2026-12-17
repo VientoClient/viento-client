@@ -206,6 +206,10 @@ const trStrings = {
     emotesHint:
       "Fabric/Quilt profillerine ücretsiz Emotecraft modunu ekler. Oyunda B tuşuyla emote çarkı açılır. Emotecraft kurulu oyuncular birbirinin emote'larını görür.",
     skins: "Ely.by ve TLauncher skinleri (CustomSkinLoader)",
+    sharedTitle: "Oyun ayarları",
+    shared: "Ayarlar tüm profillerde ortak",
+    sharedHint:
+      "FOV, görüş mesafesi (chunk), ses, grafik, fare ve tuş atamaları ile Viento HUD düzeni her profilde aynı olur: bir profilde değiştirip oyunu kapatınca diğerleri de sonraki açılışta aynı gelir. 1.8-1.12 tuş atamaları ayrı tutulur (farklı kaydedilir). Kaynak paketleri ve son sunucu profile özel kalır.",
     skinsHint:
       "Mojang skini olmayan oyuncuların Ely.by ve TLauncher skinlerini görürsün (önce Mojang skini aranır; Skin sayfasından bir oyuncuya özel kaynak seçebilirsin). Sadece görüntü: giriş yine Microsoft ile. Fabric, Quilt, Forge ve NeoForge profillerine eklenir.",
     cosmetics: "Kozmetik (Cosmetica)",
@@ -417,6 +421,8 @@ const trStrings = {
     resetDone: "Skin varsayılana döndü.",
     capeDone: "Pelerin güncellendi.",
     needApproval: "Skin değiştirme Mojang onayı gelince açılacak. Şimdilik çizip PNG olarak saklayabilirsin.",
+    spinOff: "Döndürmeyi durdur",
+    spinOn: "Döndür",
     findTitle: "Oyuncu adıyla skin bul",
     findHint: "Bir oyuncunun skinini Mojang, Ely.by veya TLauncher'dan bul, düzenleyiciye al. Beğenirsen \"Skini uygula\" ile kendi hesabına giydir.",
     findPlaceholder: "Oyuncu adı",

@@ -124,6 +124,11 @@ fn revert_options(profile_dir: &Path, st: &mut PerfState) -> AppResult<()> {
     write_options(profile_dir, &lines)
 }
 
+/// Options Viento's optimization set in this profile (key -> value it set).
+pub fn managed_options(profile_dir: &Path) -> BTreeMap<String, String> {
+    load_state(profile_dir).options.into_iter().map(|(k, (_, v))| (k, v)).collect()
+}
+
 // ------------------------------------------------------------ apply
 
 fn remove_file_variants(mods_dir: &Path, name: &str) -> AppResult<()> {

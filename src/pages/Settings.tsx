@@ -36,6 +36,7 @@ interface SettingsData {
   emotes?: boolean;
   cosmetics?: boolean;
   skins?: boolean;
+  shared_options?: boolean;
 }
 interface SettingsView {
   settings: SettingsData;
@@ -57,6 +58,7 @@ export function SettingsPage() {
   const [emotes, setEmotes] = useState(true);
   const [cosmetics, setCosmetics] = useState(false);
   const [skins, setSkins] = useState(true);
+  const [sharedOpts, setSharedOpts] = useState(true);
   const [perfBusy, setPerfBusy] = useState(false);
   const [perfDone, setPerfDone] = useState(false);
 
@@ -85,6 +87,7 @@ export function SettingsPage() {
     setEmotes(v.settings.emotes ?? true);
     setCosmetics(v.settings.cosmetics ?? false);
     setSkins(v.settings.skins ?? true);
+    setSharedOpts(v.settings.shared_options ?? true);
   };
 
   useEffect(() => {
@@ -105,6 +108,7 @@ export function SettingsPage() {
       emotes,
       cosmetics,
       skins,
+      shared_options: sharedOpts,
     };
     apply(await invoke<SettingsView>("save_settings", { settings }));
     setSaved(true);
@@ -220,6 +224,13 @@ export function SettingsPage() {
           <input type="checkbox" checked={skins} onChange={(e) => setSkins(e.target.checked)} className="accent-[#3ec5e8] w-4 h-4" />
         </Row>
         <p className="text-[11px] text-muted pb-3 leading-relaxed">{tr.settings.skinsHint}</p>
+      </Section>
+
+      <Section title={tr.settings.sharedTitle}>
+        <Row label={tr.settings.shared}>
+          <input type="checkbox" checked={sharedOpts} onChange={(e) => setSharedOpts(e.target.checked)} className="accent-[#3ec5e8] w-4 h-4" />
+        </Row>
+        <p className="text-[11px] text-muted pb-3 leading-relaxed">{tr.settings.sharedHint}</p>
       </Section>
 
       <Section title="Discord">

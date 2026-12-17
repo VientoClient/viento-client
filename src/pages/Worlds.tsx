@@ -36,6 +36,16 @@ export function WorldsPage() {
     load();
   }, [load]);
 
+  // Worlds copied into the folder in Explorer show up when you come back to the app.
+  useEffect(() => {
+    const onFocus = () => load().catch(() => {});
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [load]);
+
+  const openFolder = (backups: boolean) =>
+    selected && invoke("open_worlds_folder", { profileId: selected.id, backups }).catch((e) => setError(String((e as { detail?: string })?.detail ?? e)));
+
   const backup = async (w: Item) => {
     if (!selected) return;
     setBusy(w.name);
@@ -73,6 +83,17 @@ export function WorldsPage() {
       />
       {error && <p className="mt-3 text-xs text-red-300">{error}</p>}
 
+      <div className="mt-5 flex items-center gap-3 p-3 rounded-xl bg-panel border border-line">
+        <button
+          disabled={!selected}
+          onClick={() => openFolder(false)}
+          className="h-9 px-4 rounded-lg bg-accent text-[#04202a] text-sm font-semibold flex items-center gap-2 shrink-0 disabled:opacity-50"
+        >
+          <FolderOpen size={15} /> {tr.worlds.openSaves}
+        </button>
+        <p className="text-xs text-muted">{tr.worlds.openSavesHint}</p>
+      </div>
+
       <div className="mt-6 space-y-2">
         {worlds.length === 0 && <p className="text-sm text-muted">{tr.worlds.empty}</p>}
         {worlds.map((w) => (
@@ -100,7 +121,12 @@ export function WorldsPage() {
         ))}
       </div>
 
-      <h2 className="mt-8 text-sm font-semibold text-muted">{tr.worlds.backups}</h2>
+      <div className="mt-8 flex items-center justify-between">
+        <h2 className="text-sm font-semibold text-muted">{tr.worlds.backups}</h2>
+        <button disabled={!selected} onClick={() => openFolder(true)} className="text-xs text-muted hover:text-text flex items-center gap-1.5">
+          <FolderOpen size={13} /> {tr.worlds.openBackups}
+        </button>
+      </div>
       <div className="mt-3 space-y-2">
         {backups.length === 0 && <p className="text-xs text-muted">{tr.worlds.noBackups}</p>}
         {backups.map((b) => (

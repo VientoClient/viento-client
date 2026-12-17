@@ -243,6 +243,9 @@ export const en: Strings = {
     backup: "Back up",
     backups: "Backups",
     noBackups: "No backups yet.",
+    openSaves: "Open worlds folder",
+    openSavesHint: "To bring in a world from elsewhere, copy its folder (the one with level.dat) here. It shows up in the list when you come back to the app.",
+    openBackups: "Open backups folder",
     restoreHint: "To restore a backup: close the game, unzip it and copy the folder into the profile's saves folder.",
   },
   hud: {

@@ -1271,6 +1271,16 @@ async fn list_world_details(state: State<'_, AppState>, profile_id: String) -> A
     .map_err(|e| AppError::Other(e.to_string()))
 }
 
+/// Opens the profile's "saves" (or "backups") folder, creating it first, so worlds can be dropped in.
+#[tauri::command]
+async fn open_worlds_folder(app: tauri::AppHandle, state: State<'_, AppState>, profile_id: String, backups: bool) -> AppResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let (_, dir) = profile_and_dir(&state, &profile_id).await?;
+    let d = dir.join(if backups { "backups" } else { "saves" });
+    std::fs::create_dir_all(&d).map_err(|e| AppError::Storage(e.to_string()))?;
+    app.opener().open_path(d.to_string_lossy(), None::<&str>).map_err(|e| AppError::Other(e.to_string()))
+}
+
 #[tauri::command]
 async fn list_backups(state: State<'_, AppState>, profile_id: String) -> AppResult<Vec<WorldInfo>> {
     let (_, dir) = profile_and_dir(&state, &profile_id).await?;
@@ -1992,6 +2002,7 @@ pub fn run() {
             get_news,
             skin_profile,
             profile_skipped,
+            open_worlds_folder,
             skin_lookup,
             skin_backups,
             skin_backup_now,

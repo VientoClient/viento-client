@@ -243,6 +243,9 @@ const trStrings = {
     backup: "Yedekle",
     backups: "Yedekler",
     noBackups: "Henüz yedek yok.",
+    openSaves: "Dünya klasörünü aç",
+    openSavesHint: "Başka bir yerden dünya aktarmak için dünya klasörünü (içinde level.dat olan) buraya kopyala. Uygulamaya dönünce listede görünür.",
+    openBackups: "Yedek klasörünü aç",
     restoreHint: "Bir yedeği geri yüklemek için: oyunu kapat, zip'i aç ve klasörü profilin saves klasörüne kopyala.",
   },
   hud: {

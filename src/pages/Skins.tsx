@@ -98,13 +98,29 @@ export function SkinsPage() {
 
   // Show the active cape (Mojang/Minecon/Migrator...) on the 3D model.
   const showCape = (p: Profile | null) => {
-    const cape = p?.capes.find((c) => c.state === "ACTIVE");
     if (!viewer.current) return;
+    if (!p) {
+      // Not loaded yet: show the last known cape.
+      const c = localStorage.getItem("viento.capeCache");
+      if (c) viewer.current.loadCape(c);
+      return;
+    }
+    const cape = p.capes.find((c) => c.state === "ACTIVE");
     if (cape)
       invoke<string>("texture_data_url", { url: cape.url })
-        .then((d) => viewer.current?.loadCape(d))
+        .then((d) => {
+          try {
+            localStorage.setItem("viento.capeCache", d);
+          } catch {
+            /* ignore */
+          }
+          viewer.current?.loadCape(d);
+        })
         .catch(() => viewer.current?.resetCape());
-    else viewer.current.resetCape();
+    else {
+      localStorage.removeItem("viento.capeCache");
+      viewer.current.resetCape();
+    }
   };
 
   useEffect(() => showCape(profile), [profile]);
@@ -139,15 +155,34 @@ export function SkinsPage() {
     c.fillStyle = "#3ec5e8"; // left arm
     c.fillRect(32, 48, 16, 16);
     refresh3d();
+    showCape(null);
+    // Show the last known skin right away; the account's current one replaces it when it arrives.
+    try {
+      const c = JSON.parse(localStorage.getItem("viento.skinCache") ?? "null") as { variant: "classic" | "slim"; skin: string } | null;
+      if (c?.skin) {
+        setVariant(c.variant);
+        loadImage(c.skin).catch(() => {});
+      }
+    } catch {
+      /* ignore */
+    }
     if (isTauri()) {
       invoke<Profile>("skin_profile")
         .then((p) => {
           setProfile(p);
           const active = p.skins.find((s) => s.state === "ACTIVE");
           if (active) {
-            setVariant(active.variant?.toLowerCase() === "slim" ? "slim" : "classic");
+            const v = active.variant?.toLowerCase() === "slim" ? "slim" : "classic";
+            setVariant(v);
             invoke<string>("texture_data_url", { url: active.url })
-              .then((d) => loadImage(d))
+              .then((d) => {
+                try {
+                  localStorage.setItem("viento.skinCache", JSON.stringify({ variant: v, skin: d }));
+                } catch {
+                  /* ignore */
+                }
+                return loadImage(d);
+              })
               .catch(() => loadImage(active.url).catch(() => {}));
           }
         })

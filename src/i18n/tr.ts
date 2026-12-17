@@ -613,6 +613,8 @@ const trStrings = {
       bad_config: { title: "Bozuk ayar dosyası: {file}", fix: "Dosya bozulmuş. Sıfırlarsan mod yenisini oluşturur (eskisi .broken olarak saklanır)." },
       gpu_driver: { title: "Ekran kartı sürücüsü sorunu ({vendor})", fix: "Çökme ekran kartı sürücüsünde oldu. Sürücünü güncelle; ekran kaydı/overlay programlarını (ör. oyun içi kayıt) kapatmayı dene." },
       optifine: { title: "OptiFine, Sodium/Iris ile çakışıyor", fix: "Fabric'te OptiFine yerine Sodium + Iris kullan. OptiFine'ı kapat." },
+      skin_module: { title: "Skin modu (CustomSkinLoader) bu modpack ile çakışıyor", fix: "Bu profilde skin modunu kapat (aşağıdaki düğme). Viento onu bu profile tekrar eklemez. Diğer profillerde skinler çalışmaya devam eder." },
+      split_package: { title: "İki mod aynı Java paketini içeriyor: {mods}", fix: "Paket: {pkg}. Oyun bu haliyle açılamaz; modlardan birini kapat." },
       duplicate: { title: "Aynı mod iki kez kurulu: {mod}", fix: "Dosyalar: {files}. Birini kapat." },
       native_crash: { title: "Oyun yerel bir hatayla kapandı (kod {code})", fix: "Genelde ekran kartı sürücüsü, overlay programları veya bozuk bir native mod yüzünden olur. Sürücüyü güncelle, overlay'leri kapat." },
       exit_805306369: { title: "Oyun beklenmedik şekilde kapandı", fix: "Bu kod çoğunlukla sürücü veya bellek sorunudur. Sürücünü güncelle, RAM ayarını kontrol et." },

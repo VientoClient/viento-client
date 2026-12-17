@@ -236,6 +236,7 @@ fn dep_id(s: &str) -> String {
 }
 
 fn rules(text: &str, hs_err: &str, exit_code: Option<i32>, ctx: &mut Ctx, ram_mb: u32) {
+    split_package(text, ctx);
     // ---- Fabric / Quilt dependency resolution
     static MISSING: OnceLock<Regex> = OnceLock::new();
     for c in re(&MISSING, r"Mod '([^']+)' \(([\w.\-]+)\)[^\n]*? requires [^\n]*? of (.+?), which is missing").captures_iter(text) {
@@ -394,6 +395,27 @@ fn rules(text: &str, hs_err: &str, exit_code: Option<i32>, ctx: &mut Ctx, ram_mb
     }
 }
 
+/// Forge/NeoForge (1.17+): two mods (or a mod and the game) provide the same Java package:
+/// "Modules a and b export package p to module c". The game cannot start until one is gone.
+fn split_package(text: &str, ctx: &mut Ctx) {
+    static P: OnceLock<Regex> = OnceLock::new();
+    for c in re(&P, r"Modules ([\w.\-]+) and ([\w.\-]+) export package ([\w.]+) to module ([\w.\-]+)").captures_iter(text) {
+        let (a, b, pkg) = (c[1].to_string(), c[2].to_string(), c[3].to_string());
+        let mods: Vec<&String> = [&a, &b].into_iter().filter(|m| m.as_str() != "minecraft" && !not_a_mod(m)).collect();
+        let mut acts = vec![];
+        for m in &mods {
+            acts.extend(ctx.disable(m));
+        }
+        if a.contains("customskinloader") || b.contains("customskinloader") {
+            // Viento's skin add-on: disabling the jar keeps it off for this profile (Viento respects that).
+            ctx.push("skin_module", "error", &[("pkg", pkg)], acts);
+        } else {
+            let names = mods.iter().map(|m| ctx.name_of(m)).collect::<Vec<_>>().join(", ");
+            ctx.push("split_package", "error", &[("mods", names), ("pkg", pkg)], acts);
+        }
+    }
+}
+
 /// Same mod id in two enabled jars.
 fn duplicates(ctx: &mut Ctx) {
     let mods = ctx.mods.clone();
@@ -513,6 +535,14 @@ mod tests {
         let mut ctx = Ctx { mods: &mods, problems: vec![], seen: Default::default() };
         rules(text, "", Some(1), &mut ctx, 4096);
         ctx.problems
+    }
+
+    #[test]
+    fn skin_module_conflict() {
+        let p = run("java.lang.module.ResolutionException: Modules customskinloader and minecraft export package net.minecraft.client.renderer to module ante");
+        assert!(p.iter().any(|x| x.id == "skin_module"));
+        let p = run("Modules foo and bar export package a.b to module c");
+        assert!(p.iter().any(|x| x.id == "split_package"));
     }
 
     #[test]

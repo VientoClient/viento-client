@@ -613,6 +613,8 @@ export const en: Strings = {
       bad_config: { title: "Broken config file: {file}", fix: "The file is corrupted. Reset it and the mod writes a new one (the old one is kept as .broken)." },
       gpu_driver: { title: "Graphics driver problem ({vendor})", fix: "The crash happened in the graphics driver. Update the driver and try closing overlay/recording tools." },
       optifine: { title: "OptiFine conflicts with Sodium/Iris", fix: "On Fabric use Sodium + Iris instead of OptiFine. Disable OptiFine." },
+      skin_module: { title: "The skin mod (CustomSkinLoader) clashes with this modpack", fix: "Turn the skin mod off in this profile (button below). Viento will not add it to this profile again. Skins keep working in other profiles." },
+      split_package: { title: "Two mods contain the same Java package: {mods}", fix: "Package: {pkg}. The game cannot start like this; turn one of the mods off." },
       duplicate: { title: "Same mod installed twice: {mod}", fix: "Files: {files}. Disable one." },
       native_crash: { title: "The game closed with a native error (code {code})", fix: "Usually caused by the graphics driver, overlays or a broken native mod. Update the driver, close overlays." },
       exit_805306369: { title: "The game closed unexpectedly", fix: "This code is mostly a driver or memory problem. Update the driver and check the RAM setting." },

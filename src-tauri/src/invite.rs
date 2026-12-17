@@ -21,11 +21,11 @@ const PUBLIC_KEY: [u8; 32] = include!("invite_pubkey.in");
 
 const REPO: &str = match option_env!("VIENTO_COMMUNITY_REPO") {
     Some(r) => r,
-    None => "oguzemrehank-rgb/viento-community",
+    None => "VientoClient/viento-community",
 };
 const REVOKED_URL: &str = match option_env!("VIENTO_REVOKED_URL") {
     Some(u) => u,
-    None => "https://raw.githubusercontent.com/oguzemrehank-rgb/viento-community/main/revoked.json",
+    None => "https://raw.githubusercontent.com/VientoClient/viento-community/main/revoked.json",
 };
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord)]

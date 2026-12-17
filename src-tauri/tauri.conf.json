@@ -57,7 +57,7 @@
                     "updater":  {
                                     "pubkey":  "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE3REFFNEU0QzVFQjgwRTUKUldUbGdPdkY1T1RhcDdmUmJCaUVNYkdrTUVibTJMMkdyMGU1OXhuR3VyblJBZitFUW04ajVOdnIK",
                                     "endpoints":  [
-                                                      "https://github.com/oguzemrehank-rgb/viento-client/releases/latest/download/latest.json"
+                                                      "https://github.com/VientoClient/viento-client/releases/latest/download/latest.json"
                                                   ],
                                     "windows":  {
                                                     "installMode":  "passive"

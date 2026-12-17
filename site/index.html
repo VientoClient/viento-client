@@ -83,7 +83,7 @@
     <nav>
       <a class="hide-sm" href="#features"><span data-tr>Özellikler</span><span data-en>Features</span></a>
       <a class="hide-sm" href="#privacy"><span data-tr>Gizlilik</span><span data-en>Privacy</span></a>
-      <a href="https://github.com/oguzemrehank-rgb/viento-client">GitHub</a>
+      <a href="https://github.com/VientoClient/viento-client">GitHub</a>
       <button class="lang" id="lang" type="button">EN</button>
     </nav>
   </div>
@@ -98,7 +98,7 @@
         <p class="lead" data-tr>Viento Client; Microsoft girişi, profiller, Modrinth ve CurseForge'dan tek tıkla mod, kendi HUD modu ve Türkçe/İngilizce arayüzüyle ücretsiz ve açık kaynaklı bir Minecraft: Java Edition launcher'ıdır.</p>
         <p class="lead" data-en>Viento Client is a free, open-source launcher for Minecraft: Java Edition with Microsoft sign-in, profiles, one-click mods from Modrinth and CurseForge, its own HUD mod and a Turkish/English interface.</p>
         <div class="btns">
-          <a class="btn primary disabled" id="download" href="https://github.com/oguzemrehank-rgb/viento-client/releases/latest">
+          <a class="btn primary disabled" id="download" href="https://github.com/VientoClient/viento-client/releases/latest">
             <span data-tr>Windows için indir</span><span data-en>Download for Windows</span>
           </a>
           <a class="btn" href="https://discord.gg/wqxzdGCrwm">Discord</a>
@@ -165,7 +165,7 @@
 
 <footer>
   <div class="wrap">
-    <div>Viento Client · Yokedicibler · <a href="mailto:vientoclient@gmail.com">vientoclient@gmail.com</a> · <a href="https://github.com/oguzemrehank-rgb/viento-client">GitHub</a></div>
+    <div>Viento Client · Yokedicibler · <a href="mailto:vientoclient@gmail.com">vientoclient@gmail.com</a> · <a href="https://github.com/VientoClient/viento-client">GitHub</a></div>
     <div class="legal">
       <div>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</div>
       <div>RESMİ BİR MINECRAFT ÜRÜNÜ DEĞİLDİR. MOJANG VEYA MICROSOFT TARAFINDAN ONAYLANMAMIŞTIR VE MOJANG VEYA MICROSOFT İLE İLİŞKİLİ DEĞİLDİR.</div>
@@ -189,7 +189,7 @@
     document.getElementById("lang").textContent = l === "tr" ? "EN" : "TR";
   }
   // Enable the download button once a public release exists.
-  fetch("https://api.github.com/repos/oguzemrehank-rgb/viento-client/releases/latest")
+  fetch("https://api.github.com/repos/VientoClient/viento-client/releases/latest")
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (rel) {
       if (!rel || !rel.assets) return;

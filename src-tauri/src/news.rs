@@ -5,7 +5,7 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-const NEWS_URL: &str = "https://raw.githubusercontent.com/oguzemrehank-rgb/viento-client/main/news/news.json";
+const NEWS_URL: &str = "https://raw.githubusercontent.com/VientoClient/viento-client/main/news/news.json";
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct NewsItem {

@@ -33,7 +33,7 @@ $latest = [ordered]@{
     platforms = [ordered]@{
         'windows-x86_64' = [ordered]@{
             signature = (Get-Content $sig.FullName -Raw).Trim()
-            url       = "https://github.com/oguzemrehank-rgb/viento-client/releases/download/$tag/$assetName"
+            url       = "https://github.com/VientoClient/viento-client/releases/download/$tag/$assetName"
         }
     }
 }

@@ -44,7 +44,7 @@ Planned: Discord Rich Presence, Viento HUD for 26.x. See [docs/COMPARISON.md](do
 
 - Developer: **Yokedicibler**
 - Email: **vientoclient@gmail.com**
-- Issues and suggestions: [GitHub Issues](https://github.com/oguzemrehank-rgb/viento-client/issues)
+- Issues and suggestions: [GitHub Issues](https://github.com/VientoClient/viento-client/issues)
 - Discord: https://discord.gg/wqxzdGCrwm
 
 ## License

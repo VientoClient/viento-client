@@ -440,6 +440,8 @@ export function ModsPage() {
                 </option>
               ))}
             </select>
+            {/* CurseForge only shows when a build has an API key (the application got no answer). */}
+            {cfReady && (
             <div className="h-11 p-1 rounded-xl bg-panel border border-line flex">
               {(["modrinth", "curseforge"] as Source[]).map((s) => (
                 <button
@@ -452,6 +454,7 @@ export function ModsPage() {
                 </button>
               ))}
             </div>
+            )}
           </div>
 
           {kind === "mod" && source === "modrinth" && query === "" && (

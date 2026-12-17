@@ -83,4 +83,4 @@ Sunucu gerekir (once barindirma karari):
 - [ ] Bug/oneri raporu: ESC menusunden ekran goruntusu (secili alan) veya 5-10 sn klip + metin -> bize. Kullanici karari: ekran goruntusu ve klip en fazla 480p (yuk ve depolama az olsun).
 - [ ] Steam benzeri: mod puan/yorum + rehberler (# ile basliklar), dev rolleri. Plan: GitHub uzerinden (topluluk reposu + GitHub App device flow ile kullanicinin kendi hesabi, gunluk Action ile reviews.json), Supabase yok.
 - [ ] ASKIDA (muhtemelen eklenmeyecek) /adminpanel: sadece secilen hesaplara ozel ozellikler (sunucu tarafli yetki).
-- [ ] CurseForge API anahtari gelince CurseForge'u ac.
+- [x] IPTAL (2026-12-17, kullanici): CurseForge API basvurusuna cevap gelmedi. Modlar sayfasinda CurseForge sekmesi gizli (kod duruyor, anahtarli bir build gelirse sekme kendiliginden gorunur). Mod kaynagi = Modrinth. Baska launcher'lardan CurseForge profili aktarma anahtarsiz calisiyor.

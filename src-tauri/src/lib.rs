@@ -1282,6 +1282,29 @@ async fn open_worlds_folder(app: tauri::AppHandle, state: State<'_, AppState>, p
 }
 
 #[tauri::command]
+async fn options_sources() -> AppResult<Vec<sharedopts::Source>> {
+    tokio::task::spawn_blocking(sharedopts::sources).await.map_err(|e| AppError::Other(e.to_string()))
+}
+
+/// Imports another launcher's game settings (only a file `options_sources` listed).
+#[tauri::command]
+async fn import_options(state: State<'_, AppState>, path: String) -> AppResult<usize> {
+    let p = path.clone();
+    let known = tokio::task::spawn_blocking(move || sharedopts::sources().iter().any(|s| s.path == p))
+        .await
+        .map_err(|e| AppError::Other(e.to_string()))?;
+    if !known {
+        return Err(AppError::Other("unknown settings file".into()));
+    }
+    let root = state.layout().await.root;
+    let profiles: Vec<(std::path::PathBuf, String)> = {
+        let store = state.profiles().await;
+        store.list.iter().map(|p| (store.dir(&p.id), p.mc_version.clone())).collect()
+    };
+    sharedopts::import_from(&root, std::path::Path::new(&path), &profiles).map_err(AppError::Other)
+}
+
+#[tauri::command]
 async fn list_backups(state: State<'_, AppState>, profile_id: String) -> AppResult<Vec<WorldInfo>> {
     let (_, dir) = profile_and_dir(&state, &profile_id).await?;
     let mut v: Vec<WorldInfo> = std::fs::read_dir(dir.join("backups"))
@@ -1879,7 +1902,7 @@ pub fn run() {
             // The window starts hidden (no white flash). Self-tests keep it hidden so
             // they never steal focus from other apps.
             let headless = cfg!(debug_assertions)
-                && ["VIENTO_SELFTEST_INSTALL", "VIENTO_SELFTEST_MODRINTH", "VIENTO_SELFTEST_MODPACK", "VIENTO_SELFTEST_PERF", "VIENTO_SELFTEST_SHARE", "VIENTO_SELFTEST_BRIDGE", "VIENTO_SELFTEST_RPC", "VIENTO_SELFTEST_PLAN", "VIENTO_SELFTEST_SKINS"]
+                && ["VIENTO_SELFTEST_INSTALL", "VIENTO_SELFTEST_MODRINTH", "VIENTO_SELFTEST_MODPACK", "VIENTO_SELFTEST_PERF", "VIENTO_SELFTEST_SHARE", "VIENTO_SELFTEST_BRIDGE", "VIENTO_SELFTEST_RPC", "VIENTO_SELFTEST_PLAN", "VIENTO_SELFTEST_SKINS", "VIENTO_SELFTEST_IMPORT_OPTIONS"]
                     .iter()
                     .any(|k| std::env::var(k).is_ok());
             #[cfg(debug_assertions)]
@@ -1915,6 +1938,27 @@ pub fn run() {
             #[cfg(debug_assertions)]
             if std::env::var("VIENTO_SELFTEST_MODPACK").is_ok() {
                 selftest_modpack(app.handle().clone());
+            }
+            #[cfg(debug_assertions)]
+            if let Ok(path) = std::env::var("VIENTO_SELFTEST_IMPORT_OPTIONS") {
+                // Lists other launchers' settings; with a path, imports that file into the real data folder.
+                let h = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    for s in sharedopts::sources() {
+                        println!("source: {} | {} | {} settings | {}", s.label, s.path, s.count, s.era);
+                    }
+                    if !path.is_empty() && path != "list" {
+                        let st = h.state::<AppState>();
+                        let root = st.layout().await.root;
+                        let profiles: Vec<(std::path::PathBuf, String)> = {
+                            let store = st.profiles().await;
+                            store.list.iter().map(|p| (store.dir(&p.id), p.mc_version.clone())).collect()
+                        };
+                        println!("import: {:?}", sharedopts::import_from(&root, std::path::Path::new(&path), &profiles));
+                    }
+                    println!("SELFTEST IMPORT OPTIONS DONE");
+                    h.exit(0);
+                });
             }
             #[cfg(debug_assertions)]
             if let Ok(spec) = std::env::var("VIENTO_SELFTEST_SKINS") {
@@ -2003,6 +2047,8 @@ pub fn run() {
             skin_profile,
             profile_skipped,
             open_worlds_folder,
+            options_sources,
+            import_options,
             skin_lookup,
             skin_backups,
             skin_backup_now,

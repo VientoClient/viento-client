@@ -103,6 +103,107 @@ pub fn export(root: &Path, profile_dir: &Path, mc: &str, managed: &BTreeMap<Stri
     }
 }
 
+// ------------------------------------------------------------ import from other launchers
+
+#[derive(serde::Serialize, Clone)]
+pub struct Source {
+    pub label: String,
+    pub path: String,
+    pub modified: u64,
+    pub count: usize,
+    /// "legacy" (1.8-1.12) | "modern"
+    pub era: String,
+}
+
+/// Era of an options.txt: its data version (1.13 = 1519), or numeric key codes for files without one.
+fn file_era(map: &BTreeMap<String, String>) -> &'static str {
+    match map.get("version").and_then(|v| v.trim().parse::<u32>().ok()) {
+        Some(v) if v < 1519 => "legacy",
+        Some(_) => "modern",
+        None => {
+            if map.get("key_key.forward").map(|v| v.chars().all(|c| c.is_ascii_digit())).unwrap_or(false) {
+                "legacy"
+            } else {
+                "modern"
+            }
+        }
+    }
+}
+
+/// Game settings files of other launchers on this PC, newest first.
+pub fn sources() -> Vec<Source> {
+    let mut cands: Vec<(String, PathBuf)> = vec![];
+    if let Some(ad) = std::env::var_os("APPDATA").map(PathBuf::from) {
+        cands.push(("TLauncher / TL Legacy / Minecraft Launcher (.minecraft)".into(), ad.join(".minecraft").join("options.txt")));
+    }
+    for f in crate::importer::scan() {
+        if !f.mods_only {
+            cands.push((format!("{} - {}", f.source, f.name), PathBuf::from(&f.game_dir).join("options.txt")));
+        }
+    }
+    let mut out: Vec<Source> = vec![];
+    for (label, p) in cands {
+        let ps = p.to_string_lossy().into_owned();
+        if !p.is_file() || out.iter().any(|o| o.path.eq_ignore_ascii_case(&ps)) {
+            continue;
+        }
+        let (_, map) = read_map(&p);
+        if map.is_empty() {
+            continue;
+        }
+        let modified = std::fs::metadata(&p)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        out.push(Source { label, path: ps, modified, count: map.len(), era: file_era(&map).into() });
+    }
+    out.sort_by(|a, b| b.modified.cmp(&a.modified));
+    out
+}
+
+fn merge_into(target: &Path, pairs: &BTreeMap<String, String>) {
+    let (mut lines, _) = read_map(target);
+    for (k, v) in pairs {
+        match lines.iter().position(|l| l.split_once(':').map(|(lk, _)| lk == k).unwrap_or(false)) {
+            Some(i) => lines[i] = format!("{k}:{v}"),
+            None => lines.push(format!("{k}:{v}")),
+        }
+    }
+    if let Some(d) = target.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let _ = std::fs::write(target, lines.join("\n") + "\n");
+}
+
+/// Takes another launcher's settings (key bindings, FOV, render distance, sound...) as the shared
+/// settings and writes them into every existing profile of the same era (`profiles`: dir + version).
+/// Returns how many profiles got them.
+pub fn import_from(root: &Path, source: &Path, profiles: &[(PathBuf, String)]) -> Result<usize, String> {
+    let (_, map) = read_map(source);
+    if map.is_empty() {
+        return Err("empty settings file".into());
+    }
+    let e = file_era(&map);
+    let pairs: BTreeMap<String, String> = map.into_iter().filter(|(k, _)| shareable(k)).collect();
+    merge_into(&shared_dir(root).join(format!("options-{e}.txt")), &pairs);
+    let mut n = 0;
+    for (dir, mc) in profiles {
+        if era(mc) == e {
+            // Keep the profile's own settings once, so the import can be undone by hand.
+            let cur = dir.join("options.txt");
+            let bak = dir.join("options.before-import.txt");
+            if cur.is_file() && !bak.exists() {
+                let _ = std::fs::copy(&cur, &bak);
+            }
+            merge_into(&cur, &pairs);
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

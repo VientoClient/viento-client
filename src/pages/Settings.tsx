@@ -231,6 +231,7 @@ export function SettingsPage() {
           <input type="checkbox" checked={sharedOpts} onChange={(e) => setSharedOpts(e.target.checked)} className="accent-[#3ec5e8] w-4 h-4" />
         </Row>
         <p className="text-[11px] text-muted pb-3 leading-relaxed">{tr.settings.sharedHint}</p>
+        <ImportOptions />
       </Section>
 
       <Section title="Discord">
@@ -315,6 +316,64 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
     <div className="flex items-center justify-between py-3">
       <span className="text-sm text-muted">{label}</span>
       {children}
+    </div>
+  );
+}
+
+interface OptSource {
+  label: string;
+  path: string;
+  modified: number;
+  count: number;
+  era: string;
+}
+
+/** Take key bindings and settings from another launcher (TL Legacy, TLauncher, Prism...). */
+function ImportOptions() {
+  const [list, setList] = useState<OptSource[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const t = tr.settings;
+  const scan = () => {
+    setMsg(null);
+    setList(null);
+    invoke<OptSource[]>("options_sources").then(setList).catch(() => setList([]));
+  };
+  const take = async (s: OptSource) => {
+    setBusy(s.path);
+    setMsg(null);
+    try {
+      const n = await invoke<number>("import_options", { path: s.path });
+      setMsg({ ok: true, text: t.importOptsDone.replace("{n}", String(n)) });
+    } catch (e) {
+      setMsg({ ok: false, text: String((e as { detail?: string })?.detail ?? e) });
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="pb-3 space-y-2">
+      <div className="flex items-center gap-3">
+        <button onClick={scan} className="h-8 px-3 rounded-lg bg-panel-2 border border-line text-xs hover:border-accent">
+          {t.importOpts}
+        </button>
+        <span className="text-[11px] text-muted">{t.importOptsHint}</span>
+      </div>
+      {list && list.length === 0 && <p className="text-[11px] text-muted">{t.importOptsNone}</p>}
+      {list?.map((s) => (
+        <div key={s.path} className="flex items-center gap-3 p-2 rounded-lg bg-panel-2 border border-line text-xs">
+          <div className="flex-1 min-w-0">
+            <div className="truncate">{s.label}</div>
+            <div className="text-muted">
+              {new Date(s.modified * 1000).toLocaleString()} · {s.count} {t.importOptsCount} · {s.era === "legacy" ? "1.8-1.12" : "1.13+"}
+            </div>
+          </div>
+          <button disabled={busy !== null} onClick={() => take(s)} className="h-7 px-3 rounded-md bg-accent text-[#04202a] font-semibold disabled:opacity-50">
+            {busy === s.path ? "..." : t.importOptsTake}
+          </button>
+        </div>
+      ))}
+      {msg && <p className={`text-[11px] ${msg.ok ? "text-good" : "text-warn"}`}>{msg.text}</p>}
     </div>
   );
 }

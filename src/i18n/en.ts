@@ -211,6 +211,12 @@ export const en: Strings = {
     shared: "Same settings in every profile",
     sharedHint:
       "FOV, render distance (chunks), sound, graphics, mouse, key bindings and the Viento HUD layout are the same in every profile: change them in one, close the game, and the others start with them next time. 1.8-1.12 key bindings are kept apart (stored differently). Resource packs and the last server stay per profile.",
+    importOpts: "Take settings from another launcher",
+    importOptsHint: "TL Legacy, TLauncher, official launcher, Prism... key bindings, FOV, chunks, sound, graphics.",
+    importOptsNone: "No other launcher settings found on this PC.",
+    importOptsCount: "settings",
+    importOptsTake: "Take",
+    importOptsDone: "Settings taken: saved as shared settings and written to {n} profiles. You'll see them in game.",
     skinsHint:
       "Shows Ely.by and TLauncher skins of players who have no Mojang skin (Mojang is checked first; on the Skins page you can pick a source for a specific player). Display only: sign-in stays Microsoft. Added to Fabric, Quilt, Forge and NeoForge profiles.",
     cosmetics: "Cosmetics (Cosmetica)",

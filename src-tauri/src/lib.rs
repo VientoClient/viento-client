@@ -1111,7 +1111,11 @@ async fn list_loader_versions(state: State<'_, AppState>, loader: String, mc: St
 #[tauri::command]
 async fn install_profile(app: tauri::AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
     let p = state.profiles().await.get(&id)?.clone();
-    install_profile_inner(&app, &state, &p).await?;
+    // "Download only" also repairs: existing files are hashed, not just size-checked.
+    download::set_deep_check(true);
+    let r = install_profile_inner(&app, &state, &p).await;
+    download::set_deep_check(false);
+    r?;
     apply_perf_to_profile(&app, &state, &p).await
 }
 

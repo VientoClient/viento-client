@@ -86,12 +86,24 @@ pub fn sha1_hex(data: &[u8]) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Full hash check of existing files. Off for game starts: every file Viento downloads is hashed
+/// when it arrives, so at start a present file with the right size is trusted (hashing 1+ GB of
+/// assets on every start was slow). Installing a profile ("download only") turns it on = repair.
+static DEEP_CHECK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_deep_check(on: bool) {
+    DEEP_CHECK.store(on, Ordering::Relaxed);
+}
+
 /// True if the file exists and matches the expected size/hash.
 fn is_valid(path: &Path, sha1: &Option<String>, size: Option<u64>) -> bool {
     let Ok(meta) = std::fs::metadata(path) else { return false };
     if let Some(sz) = size {
         if meta.len() != sz {
             return false;
+        }
+        if !DEEP_CHECK.load(Ordering::Relaxed) {
+            return true;
         }
     }
     match sha1 {

@@ -327,6 +327,13 @@ export const en: Strings = {
     },
   },
   profileDetail: {
+    autoTitle: "Mods Viento adds automatically",
+    autoHint: "Auto: Viento decides. On: always add (even in a modpack). Off: never add to this profile. Applied at the next start.",
+    autoInstalled: "installed",
+    autoNotInstalled: "not added",
+    autoReasons: { "@user": "you turned it off", "@crash": "removed by Viento because the game crashed while starting", "@modpack": "modpack detected (many mods), added only if you turn it on" },
+    autoBecause: "you have {file}",
+    autoPolicy: { auto: "Auto", on: "On", off: "Off" },
     skippedTitle: "Your mods come first: Viento did not add these to this profile (the same or a similar mod is already there).",
     skippedRow: "{mod}: your {file} is used instead",
     skipNames: {
@@ -615,6 +622,7 @@ export const en: Strings = {
       optifine: { title: "OptiFine conflicts with Sodium/Iris", fix: "On Fabric use Sodium + Iris instead of OptiFine. Disable OptiFine." },
       skin_module: { title: "The skin mod (CustomSkinLoader) clashes with this modpack", fix: "Turn the skin mod off in this profile (button below). Viento will not add it to this profile again. Skins keep working in other profiles." },
       split_package: { title: "Two mods contain the same Java package: {mods}", fix: "Package: {pkg}. The game cannot start like this; turn one of the mods off." },
+      auto_rollback: { title: "Viento took out the mods it added: {mods}", fix: "The game crashed while starting; Viento removed the mods it added to this profile last. Try again. You can turn them back on in the profile page." },
       duplicate: { title: "Same mod installed twice: {mod}", fix: "Files: {files}. Disable one." },
       native_crash: { title: "The game closed with a native error (code {code})", fix: "Usually caused by the graphics driver, overlays or a broken native mod. Update the driver, close overlays." },
       exit_805306369: { title: "The game closed unexpectedly", fix: "This code is mostly a driver or memory problem. Update the driver and check the RAM setting." },

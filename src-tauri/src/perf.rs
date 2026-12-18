@@ -45,6 +45,11 @@ fn state_path(profile_dir: &Path) -> std::path::PathBuf {
     profile_dir.join(".viento").join("perf.json")
 }
 
+/// Optimization mods Viento added to this profile: slug -> file.
+pub fn ours(profile_dir: &Path) -> BTreeMap<String, String> {
+    load_state(profile_dir).by_slug
+}
+
 fn load_state(profile_dir: &Path) -> PerfState {
     std::fs::read_to_string(state_path(profile_dir))
         .ok()
@@ -191,7 +196,7 @@ pub async fn apply(
         for slug in &wanted {
             // The player's own copy or an alternative (OptiFine, Embeddium, Canary...) wins over ours.
             let own = st.by_slug.get(*slug).map(|f| mods_dir.join(f)).filter(|p| p.is_file());
-            if let Some(b) = crate::conflicts::clash(&player, slug, own.as_deref()) {
+            if let Some(b) = crate::conflicts::check(profile_dir, &player, slug, own.as_deref()) {
                 if let Some(f) = st.by_slug.remove(*slug) {
                     remove_file_variants(&mods_dir, &f)?;
                 }
@@ -219,6 +224,7 @@ pub async fn apply(
                             crate::conflicts::set_skipped(profile_dir, slug, Some(&b));
                         } else {
                             st.by_slug.insert(slug.to_string(), main.clone());
+                            crate::conflicts::mark_fresh(profile_dir, slug);
                         }
                     }
                 }

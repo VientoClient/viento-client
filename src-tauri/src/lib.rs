@@ -362,6 +362,53 @@ async fn profile_skipped(state: State<'_, AppState>, id: String) -> AppResult<Ve
     Ok(conflicts::skipped(&store.dir(&id)))
 }
 
+#[derive(serde::Serialize)]
+struct AutoMod {
+    key: String,
+    file: Option<String>,
+    /// "auto" | "on" | "off" | "crash"
+    policy: String,
+    /// why it is not installed (see conflicts::check), if it is not
+    skipped: Option<String>,
+}
+
+/// Viento's automatic mods for a profile (add-ons + optimization), with the player's choice.
+#[tauri::command]
+async fn profile_auto_mods(state: State<'_, AppState>, id: String) -> AppResult<Vec<AutoMod>> {
+    let store = state.profiles().await;
+    store.get(&id)?;
+    let dir = store.dir(&id);
+    let mut map: std::collections::BTreeMap<String, AutoMod> = Default::default();
+    let add = |k: &str| AutoMod { key: k.to_string(), file: None, policy: "auto".into(), skipped: None };
+    for (k, f) in extras::ours(&dir) {
+        map.entry(k.clone()).or_insert_with(|| add(&k)).file = f.first().cloned();
+    }
+    for (k, f) in perf::ours(&dir) {
+        map.entry(k.clone()).or_insert_with(|| add(&k)).file = Some(f);
+    }
+    for s in conflicts::skipped(&dir) {
+        map.entry(s.key.clone()).or_insert_with(|| add(&s.key)).skipped = Some(s.because);
+    }
+    for (k, v) in conflicts::policy(&dir) {
+        map.entry(k.clone()).or_insert_with(|| add(&k)).policy = v;
+    }
+    Ok(map.into_values().collect())
+}
+
+/// state: "on" (always add, even in a modpack), "off" (never), "auto". Applied at the next start.
+#[tauri::command]
+async fn set_auto_mod(state: State<'_, AppState>, id: String, key: String, policy: String) -> AppResult<()> {
+    let store = state.profiles().await;
+    store.get(&id)?;
+    let dir = store.dir(&id);
+    let v = match policy.as_str() {
+        "on" | "off" => Some(policy.as_str()),
+        _ => None,
+    };
+    conflicts::set_policy(&dir, &key, v);
+    Ok(())
+}
+
 #[tauri::command]
 async fn open_profile_folder(app: tauri::AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
     use tauri_plugin_opener::OpenerExt;
@@ -2046,6 +2093,8 @@ pub fn run() {
             get_news,
             skin_profile,
             profile_skipped,
+            profile_auto_mods,
+            set_auto_mod,
             open_worlds_folder,
             options_sources,
             import_options,

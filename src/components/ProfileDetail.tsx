@@ -55,10 +55,14 @@ export function ProfileDetail({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const [skipped, setSkipped] = useState<{ key: string; because: string }[]>([]);
-  useEffect(() => {
-    invoke<{ key: string; because: string }[]>("profile_skipped", { id: profile.id }).then(setSkipped).catch(() => {});
+  type AutoMod = { key: string; file: string | null; policy: string; skipped: string | null };
+  const [autoMods, setAutoMods] = useState<AutoMod[]>([]);
+  const loadAuto = useCallback(() => {
+    invoke<AutoMod[]>("profile_auto_mods", { id: profile.id }).then(setAutoMods).catch(() => {});
   }, [profile.id]);
+  useEffect(loadAuto, [loadAuto]);
+  const setAuto = (key: string, policy: string) =>
+    invoke("set_auto_mod", { id: profile.id, key, policy }).then(loadAuto).catch(() => {});
   const skipName = (k: string) => (tr.profileDetail.skipNames as Record<string, string>)[k] ?? k;
 
   const [crashOpen, setCrashOpen] = useState(false);
@@ -125,14 +129,40 @@ export function ProfileDetail({
 
         <div className="overflow-y-auto p-5 space-y-2 min-h-[200px]">
           {error && <p className="text-xs text-red-300 break-all">{error}</p>}
-          {skipped.length > 0 && (
-            <div className="rounded-lg border border-line bg-panel-2 p-3 text-xs space-y-1">
-              <p className="text-muted">{tr.profileDetail.skippedTitle}</p>
-              {skipped.map((s) => (
-                <p key={s.key}>
-                  {tr.profileDetail.skippedRow.replace("{mod}", skipName(s.key)).replace("{file}", s.because)}
-                </p>
-              ))}
+          {autoMods.length > 0 && (
+            <div className="rounded-lg border border-line bg-panel-2 p-3 text-xs space-y-1.5">
+              <p className="font-medium">{tr.profileDetail.autoTitle}</p>
+              <p className="text-muted">{tr.profileDetail.autoHint}</p>
+              {autoMods.map((m) => {
+                const pd = tr.profileDetail;
+                const why = m.skipped
+                  ? m.skipped.startsWith("@")
+                    ? (pd.autoReasons as Record<string, string>)[m.skipped] ?? m.skipped
+                    : pd.autoBecause.replace("{file}", m.skipped)
+                  : null;
+                const pol = m.policy === "crash" ? "off" : m.policy;
+                return (
+                  <div key={m.key} className="flex items-center gap-2">
+                    <div className="flex-1 min-w-0">
+                      <span>{skipName(m.key)}</span>{" "}
+                      <span className={why ? "text-amber-300" : "text-muted"}>
+                        · {m.file && !why ? pd.autoInstalled : why ?? pd.autoNotInstalled}
+                      </span>
+                    </div>
+                    <select
+                      value={pol}
+                      onChange={(e) => setAuto(m.key, e.target.value)}
+                      className="bg-panel border border-line rounded px-1.5 py-0.5"
+                    >
+                      {(["auto", "on", "off"] as const).map((k) => (
+                        <option key={k} value={k}>
+                          {(pd.autoPolicy as Record<string, string>)[k]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })}
             </div>
           )}
           {items === null && <Loader2 size={18} className="animate-spin text-muted" />}

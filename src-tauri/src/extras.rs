@@ -32,6 +32,11 @@ fn record_path(dir: &Path) -> std::path::PathBuf {
     dir.join(".viento").join("extras.json")
 }
 
+/// Add-ons Viento added to this profile: key -> files.
+pub fn ours(dir: &Path) -> BTreeMap<String, Vec<String>> {
+    load(dir)
+}
+
 fn load(dir: &Path) -> BTreeMap<String, Vec<String>> {
     std::fs::read_to_string(record_path(dir)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
 }
@@ -65,7 +70,7 @@ pub async fn ensure(app: &AppHandle, http: &Client, dir: &Path, mc: &str, loader
     // The player's own copy or an alternative mod (e.g. another borderless mod) wins over ours.
     let player = conflicts::player_mods(&mods, &ours);
     let own = ours.first().map(|f| mods.join(f)).filter(|p| p.is_file());
-    if let Some(b) = conflicts::clash(&player, extra.key, own.as_deref()) {
+    if let Some(b) = conflicts::check(dir, &player, extra.key, own.as_deref()) {
         for f in &ours {
             let _ = std::fs::remove_file(mods.join(f));
             let _ = std::fs::remove_file(mods.join(format!("{f}.disabled")));
@@ -99,6 +104,7 @@ pub async fn ensure(app: &AppHandle, http: &Client, dir: &Path, mc: &str, loader
         }
         rec.insert(extra.key.to_string(), vec![main.clone()]);
         save(dir, &rec)?;
+        conflicts::mark_fresh(dir, extra.key);
     }
     Ok(())
 }

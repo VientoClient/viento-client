@@ -184,8 +184,14 @@ pub fn spawn(app: AppHandle, java: PathBuf, args: Vec<String>, cwd: PathBuf, pro
     }
     tauri::async_runtime::spawn(async move {
         let code = child.wait().await.ok().and_then(|s| s.code()).unwrap_or(-1);
+        let game_dir = cwd.clone();
         if let Some(d) = profile_dir {
+            let a3 = app.clone();
             let _ = tokio::task::spawn_blocking(move || {
+                let off = crate::conflicts::after_exit(&d, code, &game_dir);
+                if !off.is_empty() {
+                    let _ = a3.emit("auto-rollback", off);
+                }
                 if let Some((root, mc)) = shared {
                     crate::sharedopts::export(&root, &d, &mc, &crate::perf::managed_options(&d));
                 }

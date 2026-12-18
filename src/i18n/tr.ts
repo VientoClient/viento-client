@@ -327,6 +327,13 @@ const trStrings = {
     },
   },
   profileDetail: {
+    autoTitle: "Viento'nun otomatik eklediği modlar",
+    autoHint: "Otomatik: Viento kendisi karar verir. Açık: her zaman ekle (modpack olsa da). Kapalı: bu profile hiç ekleme. Değişiklik bir sonraki açılışta uygulanır.",
+    autoInstalled: "kurulu",
+    autoNotInstalled: "eklenmedi",
+    autoReasons: { "@user": "sen kapattın", "@crash": "oyun açılırken çöktüğü için Viento çıkardı", "@modpack": "modpack algılandı (çok mod var), sen açarsan eklenir" },
+    autoBecause: "senin {file} modun var",
+    autoPolicy: { auto: "Otomatik", on: "Açık", off: "Kapalı" },
     skippedTitle: "Senin modların öncelikli: Viento bunları bu profile eklemedi (aynısı veya benzeri zaten var).",
     skippedRow: "{mod}: yerine senin {file} kullanılıyor",
     skipNames: {
@@ -615,6 +622,7 @@ const trStrings = {
       optifine: { title: "OptiFine, Sodium/Iris ile çakışıyor", fix: "Fabric'te OptiFine yerine Sodium + Iris kullan. OptiFine'ı kapat." },
       skin_module: { title: "Skin modu (CustomSkinLoader) bu modpack ile çakışıyor", fix: "Bu profilde skin modunu kapat (aşağıdaki düğme). Viento onu bu profile tekrar eklemez. Diğer profillerde skinler çalışmaya devam eder." },
       split_package: { title: "İki mod aynı Java paketini içeriyor: {mods}", fix: "Paket: {pkg}. Oyun bu haliyle açılamaz; modlardan birini kapat." },
+      auto_rollback: { title: "Viento'nun eklediği modlar geri alındı: {mods}", fix: "Oyun açılırken çöktü; Viento bu profile en son eklediği modları çıkardı. Tekrar dene. İstersen profil sayfasından tekrar açabilirsin." },
       duplicate: { title: "Aynı mod iki kez kurulu: {mod}", fix: "Dosyalar: {files}. Birini kapat." },
       native_crash: { title: "Oyun yerel bir hatayla kapandı (kod {code})", fix: "Genelde ekran kartı sürücüsü, overlay programları veya bozuk bir native mod yüzünden olur. Sürücüyü güncelle, overlay'leri kapat." },
       exit_805306369: { title: "Oyun beklenmedik şekilde kapandı", fix: "Bu kod çoğunlukla sürücü veya bellek sorunudur. Sürücünü güncelle, RAM ayarını kontrol et." },

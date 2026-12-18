@@ -473,6 +473,10 @@ pub fn analyze(profile_dir: &Path, since: u64, exit_code: Option<i32>, ram_mb: u
     let text = format!("{crash}\n{log}");
     rules(&text, &hs_err, exit_code, &mut ctx, ram_mb);
     duplicates(&mut ctx);
+    let rb = crate::conflicts::rolled_back(profile_dir);
+    if !rb.is_empty() {
+        ctx.push("auto_rollback", "warn", &[("mods", rb.join(", "))], vec![]);
+    }
 
     let mut summary = summary_of(&crash);
     if summary.is_empty() {

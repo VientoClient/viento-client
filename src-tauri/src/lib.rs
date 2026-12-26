@@ -1517,7 +1517,16 @@ async fn launch_game(app: tauri::AppHandle, state: State<'_, AppState>, id: Stri
     let share = state.settings.lock().await.shared_options;
     if share {
         // Same FOV, render distance, keys, HUD layout... as the last game played (before optimization runs).
-        sharedopts::import(&layout.root, &state.profiles().await.dir(&p.id), &p.mc_version);
+        let (root, dir, mc) = (layout.root.clone(), state.profiles().await.dir(&p.id), p.mc_version.clone());
+        let all: Vec<(std::path::PathBuf, String)> = {
+            let store = state.profiles().await;
+            store.list.iter().map(|p| (store.dir(&p.id), p.mc_version.clone())).collect()
+        };
+        let _ = tokio::task::spawn_blocking(move || {
+            sharedopts::catch_up(&root, &all);
+            sharedopts::import(&root, &dir, &mc);
+        })
+        .await;
     }
     apply_perf_to_profile(&app, &state, &p).await?;
     // Experimental loader bridges can break worlds: keep a daily backup of each world.
@@ -2000,7 +2009,11 @@ pub fn run() {
                     }
                     if !path.is_empty() && path != "list" {
                         let st = h.state::<AppState>();
+                        if let Ok(dir) = std::env::var("VIENTO_SELFTEST_ROOT") {
+                            st.settings.lock().await.data_dir = Some(dir); // in memory only
+                        }
                         let root = st.layout().await.root;
+                        println!("root: {}", root.display());
                         let profiles: Vec<(std::path::PathBuf, String)> = {
                             let store = st.profiles().await;
                             store.list.iter().map(|p| (store.dir(&p.id), p.mc_version.clone())).collect()

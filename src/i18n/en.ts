@@ -210,7 +210,7 @@ export const en: Strings = {
     sharedTitle: "Game settings",
     shared: "Same settings in every profile",
     sharedHint:
-      "FOV, render distance (chunks), sound, graphics, mouse, key bindings and the Viento HUD layout are the same in every profile: change them in one, close the game, and the others start with them next time. 1.8-1.12 key bindings are kept apart (stored differently). Resource packs and the last server stay per profile.",
+      "FOV, render distance (chunks), sound, graphics, mouse, key bindings and the Viento HUD layout are the same in every profile: change them in one, close the game, and the others start with them next time. 1.8-1.12 key bindings are kept apart (stored differently). Resource packs are shared too: add or remove one in a profile and all of them follow.",
     importOpts: "Take settings from another launcher",
     importOptsHint: "TL Legacy, TLauncher, official launcher, Prism... key bindings, FOV, chunks, sound, graphics.",
     importOptsNone: "No other launcher settings found on this PC.",
@@ -218,7 +218,7 @@ export const en: Strings = {
     importOptsTake: "Take",
     importOptsDone: "Settings taken: saved as shared settings and written to {n} profiles. You'll see them in game.",
     skinsHint:
-      "Shows Ely.by and TLauncher skins of players who have no Mojang skin (Mojang is checked first; on the Skins page you can pick a source for a specific player). Display only: sign-in stays Microsoft. Added to Fabric, Quilt, Forge and NeoForge profiles.",
+      "Shows Ely.by and TLauncher skins of players who have no Mojang skin (Mojang is checked first; on the Skins page you can pick a source for a specific player). Display only: sign-in stays Microsoft. Added to Fabric, Quilt and NeoForge profiles.",
     cosmetics: "Cosmetics (Cosmetica)",
     cosmeticsHint:
       "Free capes, hats and cosmetics (Cosmetica mod). It connects to Cosmetica's own servers; players using Cosmetica see each other's cosmetics. Viento never sells cosmetics.",

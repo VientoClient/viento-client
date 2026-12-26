@@ -19,12 +19,12 @@ export function HomePage({ onAccounts }: { onAccounts: () => void }) {
   const recent = profiles.slice(0, 3);
 
   return (
-    <div className="h-full flex flex-col">
-      {/* Hero */}
-      <section className="relative flex-1 min-h-[330px] overflow-hidden">
+    <div className="min-h-full flex flex-col">
+      {/* Hero: grows with its content (game log, errors), the page scrolls */}
+      <section className="relative grow shrink-0 min-h-[330px] overflow-hidden flex flex-col">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_20%_10%,#1d4f66_0%,transparent_55%),radial-gradient(ellipse_at_85%_80%,#2b2f6b_0%,transparent_50%),linear-gradient(180deg,#0e151d,#0a0e13)]" />
         <WindBackdrop />
-        <div className="relative h-full flex flex-col justify-end p-10 gap-5">
+        <div className="relative flex-1 flex flex-col justify-end p-10 gap-5">
           <div>
             <p className="text-muted text-sm">{tr.home.welcome}</p>
             <h1 className="text-4xl font-bold tracking-tight mt-1">{selected?.name ?? "Viento"}</h1>

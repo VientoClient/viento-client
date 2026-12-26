@@ -209,7 +209,7 @@ const trStrings = {
     sharedTitle: "Oyun ayarları",
     shared: "Ayarlar tüm profillerde ortak",
     sharedHint:
-      "FOV, görüş mesafesi (chunk), ses, grafik, fare ve tuş atamaları ile Viento HUD düzeni her profilde aynı olur: bir profilde değiştirip oyunu kapatınca diğerleri de sonraki açılışta aynı gelir. 1.8-1.12 tuş atamaları ayrı tutulur (farklı kaydedilir). Kaynak paketleri ve son sunucu profile özel kalır.",
+      "FOV, görüş mesafesi (chunk), ses, grafik, fare ve tuş atamaları ile Viento HUD düzeni her profilde aynı olur: bir profilde değiştirip oyunu kapatınca diğerleri de sonraki açılışta aynı gelir. 1.8-1.12 tuş atamaları ayrı tutulur (farklı kaydedilir). Kaynak paketlerin de ortaktır: birine eklediğin veya sildiğin paket hepsine yansır.",
     importOpts: "Ayarlarını başka launcher'dan al",
     importOptsHint: "TL Legacy, TLauncher, resmi launcher, Prism... tuş atamaları, FOV, chunk, ses, grafik.",
     importOptsNone: "Bu bilgisayarda başka launcher ayarı bulunamadı.",
@@ -217,7 +217,7 @@ const trStrings = {
     importOptsTake: "Al",
     importOptsDone: "Ayarlar alındı: ortak ayarlara ve {n} profile yazıldı. Oyunu açınca görürsün.",
     skinsHint:
-      "Mojang skini olmayan oyuncuların Ely.by ve TLauncher skinlerini görürsün (önce Mojang skini aranır; Skin sayfasından bir oyuncuya özel kaynak seçebilirsin). Sadece görüntü: giriş yine Microsoft ile. Fabric, Quilt, Forge ve NeoForge profillerine eklenir.",
+      "Mojang skini olmayan oyuncuların Ely.by ve TLauncher skinlerini görürsün (önce Mojang skini aranır; Skin sayfasından bir oyuncuya özel kaynak seçebilirsin). Sadece görüntü: giriş yine Microsoft ile. Fabric, Quilt ve NeoForge profillerine eklenir.",
     cosmetics: "Kozmetik (Cosmetica)",
     cosmeticsHint:
       "Ücretsiz pelerin, şapka ve kozmetikler (Cosmetica modu). Cosmetica'nın kendi sunucularına bağlanır; Cosmetica kullanan oyuncular birbirinin kozmetiklerini görür. Viento hiçbir kozmetik satmaz.",

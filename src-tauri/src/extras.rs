@@ -26,7 +26,9 @@ pub const COSMETICS: Extra = Extra { key: "cosmetics", project: "s9hF9QGp", load
 // Cubes Without Borders (MIT): borderless fullscreen where the Viento HUD (which has its own) is not
 // installed; an exclusive fullscreen window minimizes itself when another screen gets the focus.
 pub const BORDERLESS: Extra = Extra { key: "borderless", project: "ETlrkaYF", loaders: &["fabric", "quilt", "forge", "neoforge"] };
-pub const SKINS: Extra = Extra { key: "skins", project: "idMHQ4n2", loaders: &["fabric", "quilt", "forge", "neoforge"] };
+// Not on Forge: its module system refuses to start ("Modules customskinloader and minecraft export
+// package net.minecraft.client.renderer", seen on 1.20.1 on 2026-12-17).
+pub const SKINS: Extra = Extra { key: "skins", project: "idMHQ4n2", loaders: &["fabric", "quilt", "neoforge"] };
 
 fn record_path(dir: &Path) -> std::path::PathBuf {
     dir.join(".viento").join("extras.json")

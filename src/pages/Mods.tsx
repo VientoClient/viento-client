@@ -339,7 +339,7 @@ export function ModsPage() {
         }
       />
 
-      <div className="flex items-center gap-2 mt-5">
+      <div className="flex flex-wrap items-center gap-2 mt-5">
         <Segmented
           value={tab}
           onChange={setTab}
@@ -364,7 +364,7 @@ export function ModsPage() {
           <button
             onClick={pickFiles}
             title={tr.mods.addFilesHint}
-            className="h-10 px-3 rounded-xl bg-panel border border-line text-sm text-muted hover:text-text flex items-center gap-2 ml-auto order-last"
+            className="h-10 px-3 rounded-xl bg-panel border border-line text-sm text-muted hover:text-text flex items-center gap-2 ml-auto order-last whitespace-nowrap"
           >
             <FilePlus2 size={16} /> {tr.mods.addFiles}
           </button>
@@ -659,7 +659,7 @@ function Segmented<T extends string>({ value, onChange, items }: { value: T; onC
         <button
           key={v}
           onClick={() => onChange(v)}
-          className={`px-4 rounded-lg text-sm ${value === v ? "bg-panel-2 text-text" : "text-muted hover:text-text"}`}
+          className={`px-4 rounded-lg text-sm whitespace-nowrap ${value === v ? "bg-panel-2 text-text" : "text-muted hover:text-text"}`}
         >
           {label}
         </button>

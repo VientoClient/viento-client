@@ -1,3 +1,4 @@
+import { locale } from "../i18n/language";
 import { invoke } from "@tauri-apps/api/core";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { isTauri } from "./accounts";
@@ -141,17 +142,11 @@ export function useProfiles() {
 /** "3 saat önce" / "3 hours ago"; older than a month: the date. */
 export function timeAgo(secs: number | null): string | null {
   if (!secs) return null;
-  let lang = "tr";
-  try {
-    lang = localStorage.getItem("viento.lang") === "en" ? "en" : "tr";
-  } catch {
-    /* ignore */
-  }
   const min = Math.max(0, Date.now() / 1000 - secs) / 60;
-  const f = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
+  const f = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   if (min < 1) return f.format(0, "second");
   if (min < 60) return f.format(-Math.floor(min), "minute");
   if (min < 60 * 24) return f.format(-Math.floor(min / 60), "hour");
   if (min < 60 * 24 * 30) return f.format(-Math.floor(min / 60 / 24), "day");
-  return new Date(secs * 1000).toLocaleDateString(lang === "en" ? "en-GB" : "tr-TR");
+  return new Date(secs * 1000).toLocaleDateString(locale);
 }

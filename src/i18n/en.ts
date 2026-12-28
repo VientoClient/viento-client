@@ -236,7 +236,7 @@ export const en: Strings = {
     extrasTitle: "Emotes, skins and cosmetics",
     emotes: "Emotes (Emotecraft)",
     emotesHint:
-      "Adds the free Emotecraft mod to Fabric/Quilt profiles. Press B in game for the emote wheel. Players who have Emotecraft see each other's emotes.",
+      "Adds the free Emotecraft and Online Emotes mods to your profiles. Press B in game for the emote wheel. Players who have these mods see each other's emotes on every server; for that they connect to the Emotecraft team's own server.",
     skins: "Ely.by and TLauncher skins (CustomSkinLoader)",
     sharedTitle: "Game settings",
     shared: "Same settings in every profile",
@@ -371,6 +371,7 @@ export const en: Strings = {
     skipNames: {
       borderless: "Borderless fullscreen (Cubes Without Borders)",
       emotes: "Emotecraft",
+      "online-emotes": "Online Emotes",
       skins: "CustomSkinLoader",
       cosmetics: "Cosmetica",
       sodium: "Sodium",

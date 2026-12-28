@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Copy, FolderOpen, ImageOff, RefreshCw, Trash
 import { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "../components/PageHeader";
 import { tr } from "../i18n/tr";
+import { locale } from "../i18n/language";
 import { isTauri } from "../lib/accounts";
 import { useProfiles } from "../lib/profiles";
 
@@ -15,7 +16,7 @@ interface Shot {
   modified: number;
 }
 
-const fmtDate = (s: number) => new Date(s * 1000).toLocaleString();
+const fmtDate = (s: number) => new Date(s * 1000).toLocaleString(locale);
 const fmtSize = (b: number) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`);
 
 export function GalleryPage() {

@@ -58,7 +58,7 @@ function NavButton({
     >
       {active && <span className="absolute left-[-8px] top-2 bottom-2 w-[3px] rounded-full bg-accent" />}
       {children}
-      <span>{label}</span>
+      <span className={label.length > (/[\u3040-\u9fff]/.test(label) ? 5 : 11) ? "max-w-full truncate text-[9px]" : "max-w-full truncate"}>{label}</span>
     </button>
   );
 }

@@ -4,6 +4,7 @@ import { ExternalLink, Megaphone, MessageCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DISCORD_INVITE } from "../config";
 import { tr } from "../i18n/tr";
+import { language, locale } from "../i18n/language";
 import { isTauri } from "../lib/accounts";
 
 interface NewsItem {
@@ -14,18 +15,12 @@ interface NewsItem {
   url?: string | null;
 }
 
-function lang(): "tr" | "en" {
-  try {
-    return localStorage.getItem("viento.lang") === "en" ? "en" : "tr";
-  } catch {
-    return "tr";
-  }
-}
+/** News are written in Turkish and English; every other language gets the English text. */
+const newsText = (t: Record<string, string>) => t[language] ?? t.en ?? t.tr;
 
 /** Right column of Home: news from the repository (hidden when offline) and the Discord button. */
 export function NewsPanel() {
   const [items, setItems] = useState<NewsItem[]>([]);
-  const l = lang();
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -34,7 +29,7 @@ export function NewsPanel() {
 
   const day = (d: string) => {
     const t = new Date(`${d}T00:00:00`);
-    return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString(l, { day: "numeric", month: "long" });
+    return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString(locale, { day: "numeric", month: "long" });
   };
 
   return (
@@ -48,8 +43,8 @@ export function NewsPanel() {
             {items.slice(0, 3).map((n) => (
               <article key={n.id} className="py-3 last:pb-0">
                 <div className="text-[11px] text-muted">{day(n.date)}</div>
-                <div className="font-semibold text-sm mt-0.5">{n.title[l] ?? n.title.tr}</div>
-                <p className="text-xs text-muted mt-1 leading-relaxed line-clamp-4">{n.body[l] ?? n.body.tr}</p>
+                <div className="font-semibold text-sm mt-0.5">{newsText(n.title)}</div>
+                <p className="text-xs text-muted mt-1 leading-relaxed line-clamp-4">{newsText(n.body)}</p>
                 {n.url && (
                   <button onClick={() => openUrl(n.url!)} className="mt-1.5 text-xs text-accent flex items-center gap-1 hover:underline">
                     {tr.news.more} <ExternalLink size={12} />

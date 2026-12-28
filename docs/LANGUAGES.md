@@ -1,29 +1,31 @@
-# Dil desteği planı (kullanıcı isteği, 2026-12-28)
+# Dil desteği
 
-Durum: **yapılmadı**, HUD 0.4 işi bittikten sonra ayrı iş olarak ele alınacak.
+Durum: **yapıldı** (2026-12-29). Uygulamada 29 dil seçeneği, oyun içi HUD'da 40 dil dosyası var.
+
+## Nasıl çalışıyor
+
+- Kaynaklar elle yazılır: `src/i18n/en.ts` + `tr.ts` (uygulama), `client-mod/src/main/resources/assets/viento-hud/lang/en_us.json` + `tr_tr.json` (HUD).
+- Öteki diller `src/i18n/langs/<kod>.json` ("sayfa/anahtar": metin) ve HUD klasöründeki `<kod>.json`. Eksik metin İngilizceye düşer.
+- Dil listesi: `src/i18n/language.ts`. İlk açılışta Windows dili seçilir, Ayarlar'dan değişir. HUD, oyunun kendi dilini kullanır.
+- `node tools/i18n/langs.mjs`: İngilizce aksanları (UK, Avustralya, Kanada, Yeni Zelanda) ve bölge kopyalarını (es_mx, fr_ca, de_at...) üretir,
+  HUD metinlerini `client-mod-legacy`'ye kopyalar, bütün dosyaları denetler (eksik, fazla, bozuk `{x}` / `%s`).
+- `node tools/i18n/langs.mjs todo`: yeni metin ekleyince hangi dilde ne eksik, listeler.
 
 ## Diller
 
-| Dil | Uygulama kodu | Oyun içi HUD dosyası | Durum |
-|---|---|---|---|
-| Türkçe | `tr` | `tr_tr.json` | var |
-| İngilizce | `en` | `en_us.json` | var |
-| İspanyolca | `es` | `es_es.json` | yok |
-| Fransızca | `fr` | `fr_fr.json` | yok |
-| İtalyanca | `it` | `it_it.json` | yok |
-| Almanca | `de` | `de_de.json` | yok |
-| Flemenkçe | `nl` | `nl_nl.json` | yok |
-| Bulgarca | `bg` | `bg_bg.json` | yok |
-| Yunanca | `el` | `el_gr.json` | yok |
+| Grup | Diller |
+|---|---|
+| Elle | Türkçe, İngilizce (ABD) |
+| İngilizce aksanları | UK, Avustralya, Kanada, Korsan İngilizcesi (yalnız eğlenceli kısa metinler) |
+| İstenenler | İspanyolca, Fransızca, İtalyanca, Almanca, Flemenkçe, Bulgarca, Yunanca |
+| Türk dilleri | Azerbaycanca, Özbekçe, Kazakça, Kırgızca, Türkmence, Tatarca |
+| En çok konuşulanlar | Çince (basit), Hintçe, Arapça, Portekizce (Brezilya), Rusça, Endonezce, Japonca, Korece, Ukraynaca, Lehçe |
 
-İngilizcede aksan (bölge) desteği de eklenebilir: örneğin Amerikan `en_us` ve İngiliz `en_gb` (color/colour gibi).
-Hangi aksanların isteneceği iş başlarken kullanıcıya sorulacak.
+Minecraft'ta Türkmence yok, bu yüzden Türkmence yalnızca uygulamada var.
 
-## Yapılacaklar
+## Bilinen eksikler
 
-- Uygulama: `src/i18n/tr.ts` ve `en.ts` yanına dil dosyaları; `pickLanguage()` şu an yalnızca tr/en biliyor. Eksik metin İngilizceye düşmeli.
-- Ayarlar'da dil listesi (dillerin kendi adıyla); ilk açılışta Windows dili önerilsin.
-- HUD: `client-mod/src/main/resources/assets/viento-hud/lang/`; oyun, dili kendi ayarından seçer. 1.8.9 ve 1.12.2 aynı dosyalardan üretiliyor.
-- `document.documentElement.lang` seçilen dile göre ayarlanmalı (büyük harf kuralları; Yunancada da önemli).
-- Yazı tipi Yunan ve Kiril harflerini gösteriyor mu, uzun Almanca/Flemenkçe metinler düğmelere sığıyor mu bakılmalı.
-- Haberler (`news/news.json`), site ve README ayrı karar.
+- Çeviriler yapay zekâyla yapıldı, oyun terimleri (Overworld, Nether, etkiler) oyunun kendi dil dosyalarıyla karşılaştırıldı.
+  Ana dili konuşan biri bakmadı; en az emin olunanlar Türkmence, Tatarca ve Kırgızca.
+- Arapçada yazılar doğru yönde, ama sayfa düzeni soldan sağa (aynalanmadı).
+- Haberler yalnızca Türkçe ve İngilizce; site ve README çevrilmedi.

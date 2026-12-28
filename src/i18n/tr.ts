@@ -1,4 +1,5 @@
 import { en } from "./en";
+import { language, locale } from "./language";
 // Turkish UI strings (user-facing, UTF-8).
 const trStrings = {
   nav: {
@@ -235,7 +236,7 @@ const trStrings = {
     extrasTitle: "Emote, skin ve kozmetik",
     emotes: "Emote'lar (Emotecraft)",
     emotesHint:
-      "Fabric/Quilt profillerine ücretsiz Emotecraft modunu ekler. Oyunda B tuşuyla emote çarkı açılır. Emotecraft kurulu oyuncular birbirinin emote'larını görür.",
+      "Profillerine ücretsiz Emotecraft ve Online Emotes modlarını ekler. Oyunda B tuşuyla emote çarkı açılır. Bu modları kullanan oyuncular her sunucuda birbirinin emote'larını görür; bunun için modlar Emotecraft ekibinin kendi sunucusuna bağlanır.",
     skins: "Ely.by ve TLauncher skinleri (CustomSkinLoader)",
     sharedTitle: "Oyun ayarları",
     shared: "Ayarlar tüm profillerde ortak",
@@ -371,6 +372,7 @@ const trStrings = {
     skipNames: {
       borderless: "Çerçevesiz tam ekran (Cubes Without Borders)",
       emotes: "Emotecraft",
+      "online-emotes": "Online Emotes",
       skins: "CustomSkinLoader",
       cosmetics: "Cosmetica",
       sodium: "Sodium",
@@ -680,16 +682,33 @@ const trStrings = {
 
 export type Strings = typeof trStrings;
 
-function pickLanguage(): string {
+const files = import.meta.glob<{ default: Record<string, string> }>("./langs/*.json");
+
+/** English with the texts of a language file put over it. */
+function withTexts(base: Strings, texts: Record<string, string>): Strings {
+  const out = structuredClone(base);
+  for (const [path, text] of Object.entries(texts)) {
+    const keys = path.split("/");
+    const last = keys.pop()!;
+    const parent = keys.reduce<any>((o, k) => o?.[k], out);
+    if (typeof parent?.[last] === "string") parent[last] = text;
+  }
+  return out;
+}
+
+async function load(): Promise<Strings> {
+  if (language === "tr") return trStrings;
+  const file = files[`./langs/${language}.json`];
+  if (!file) return en;
   try {
-    return localStorage.getItem("viento.lang") ?? "tr";
+    return withTexts(en, (await file()).default);
   } catch {
-    return "tr";
+    return en;
   }
 }
 
-/** Active UI strings (Turkish by default, English when chosen in Settings). */
-export const tr: Strings = pickLanguage() === "en" ? en : trStrings;
+/** Active UI strings. The rest of the app waits for this module, so they are there from the start. */
+export const tr: Strings = await load();
 
 // Letter case follows the page language: with Turkish rules English "install" would get a dotted capital I.
-if (typeof document !== "undefined") document.documentElement.lang = tr === en ? "en" : "tr";
+if (typeof document !== "undefined") document.documentElement.lang = locale;

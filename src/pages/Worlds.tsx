@@ -3,6 +3,7 @@ import { Archive, FolderOpen, Globe, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "../components/PageHeader";
 import { tr } from "../i18n/tr";
+import { locale } from "../i18n/language";
 import { isTauri } from "../lib/accounts";
 import { loaderLabel, useProfiles } from "../lib/profiles";
 
@@ -104,7 +105,7 @@ export function WorldsPage() {
             <div className="flex-1 min-w-0">
               <div className="font-semibold text-sm truncate">{w.name}</div>
               <div className="text-xs text-muted">
-                {size(w.size_bytes)} · {new Date(w.modified * 1000).toLocaleString("tr-TR")}
+                {size(w.size_bytes)} · {new Date(w.modified * 1000).toLocaleString(locale)}
               </div>
             </div>
             <button

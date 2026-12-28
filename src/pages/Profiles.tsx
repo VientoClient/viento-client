@@ -6,6 +6,7 @@ import { ImportLaunchersDialog } from "../components/ImportLaunchersDialog";
 import { ArrowDownToLine } from "lucide-react";
 import { useState } from "react";
 import { tr } from "../i18n/tr";
+import { locale } from "../i18n/language";
 import { Menu } from "../components/Menu";
 import { PageHeader } from "../components/PageHeader";
 import { ProfileDialog } from "../components/ProfileDialog";
@@ -71,7 +72,7 @@ export function ProfilesPage({ onPlay, onBrowseMods, openId = null }: { onPlay: 
       (a, b) =>
         Number(pinned.includes(b.id)) - Number(pinned.includes(a.id)) ||
         (sort === "name"
-          ? a.name.localeCompare(b.name, "tr")
+          ? a.name.localeCompare(b.name, locale)
           : sort === "version"
             ? b.mc_version.localeCompare(a.mc_version, "en", { numeric: true })
             : 0), // the backend already sorts by last played

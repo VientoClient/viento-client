@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { tr } from "../i18n/tr";
+import { LANGUAGES, language, locale, setLanguage } from "../i18n/language";
 import { PageHeader } from "../components/PageHeader";
 import { Logo } from "../components/TitleBar";
 import { isTauri } from "../lib/accounts";
@@ -15,14 +16,6 @@ interface AppInfo {
   version: string;
   developer: string;
   contact: string;
-}
-
-function currentLang(): string {
-  try {
-    return localStorage.getItem("viento.lang") ?? "tr";
-  } catch {
-    return "tr";
-  }
 }
 
 interface SettingsData {
@@ -133,19 +126,15 @@ export function SettingsPage() {
       <Section title={tr.settings.general}>
         <Row label={tr.settings.language}>
           <select
-            defaultValue={currentLang()}
-            onChange={(e) => {
-              try {
-                localStorage.setItem("viento.lang", e.target.value);
-              } catch {
-                /* ignore */
-              }
-              window.location.reload();
-            }}
+            defaultValue={language}
+            onChange={(e) => setLanguage(e.target.value)}
             className="h-9 px-3 rounded-lg bg-panel-2 border border-line text-sm outline-none"
           >
-            <option value="tr">Türkçe</option>
-            <option value="en">English</option>
+            {LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.name}
+              </option>
+            ))}
           </select>
         </Row>
         <div className="py-3 space-y-2">
@@ -365,7 +354,7 @@ function ImportOptions() {
           <div className="flex-1 min-w-0">
             <div className="truncate">{s.label}</div>
             <div className="text-muted">
-              {new Date(s.modified * 1000).toLocaleString()} · {s.count} {t.importOptsCount} · {s.era === "legacy" ? "1.8-1.12" : "1.13+"}
+              {new Date(s.modified * 1000).toLocaleString(locale)} · {s.count} {t.importOptsCount} · {s.era === "legacy" ? "1.8-1.12" : "1.13+"}
             </div>
           </div>
           <button disabled={busy !== null} onClick={() => take(s)} className="h-7 px-3 rounded-md bg-accent text-[#04202a] font-semibold disabled:opacity-50">

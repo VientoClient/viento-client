@@ -44,7 +44,12 @@ export function install() {
       case "list_profiles":
         return profiles;
       case "get_settings":
-        return { settings: { performance_mode: mode === "perf" ? null : "normal", viento_hud: true }, total_ram_mb: 16384 };
+        return {
+          settings: { performance_mode: mode === "perf" ? null : "normal", viento_hud: true, data_dir: null, ram_mb: 4096, extra_jvm_args: "", download_limit_kbps: 0, emotes: true, cosmetics: false, skins: true, shared_options: true, discord_rpc: true },
+          data_dir: "C:\\VientoData",
+          data_dir_ascii: true,
+          total_ram_mb: 16384,
+        };
       case "hud_supported":
         return a.loader !== "vanilla";
       case "get_news":
@@ -65,6 +70,45 @@ export function install() {
         return 1;
       case "analyze_crash":
         return { summary: `Example crash of profile ${a.profileId}`, problems: [], file: null };
+      case "app_info":
+        return { name: "Viento Client", version: "0.0.0", developer: "Yokedicibler", contact: "vientoclient@gmail.com" };
+      case "list_servers":
+        return [
+          { id: "1", name: "Friends SMP", address: "play.example.org" },
+          { id: "2", name: "Old server", address: "old.example.org:25566" },
+        ];
+      case "ping_server":
+        return a.address === "play.example.org"
+          ? { online: true, players: 12, max_players: 100, version: "1.21.11", motd: "Welcome", ping_ms: 34 }
+          : { online: false, players: null, max_players: null, version: null, motd: null, ping_ms: null };
+      case "mr_search_mods":
+      case "mr_search":
+      case "mr_search_modpacks":
+      case "cf_search":
+        return { total_hits: 60, hits: ["Sodium", "Iris Shaders", "Mod Menu"].map((title) => ({ project_id: title, slug: title, title, description: "Example description of a mod, long enough for two lines in the list.", author: "someone", downloads: 1234567, icon_url: null, display_categories: ["fabric", "optimization"] })) };
+      case "list_world_details":
+        return [{ name: "My World", size_bytes: 734003200, modified: now - 4000, path: "w" }];
+      case "list_worlds":
+        return ["My World"];
+      case "list_backups":
+        return [{ name: "My World_2026-12-28.zip", size_bytes: 334003200, modified: now - 90000, path: "b" }];
+      case "options_sources":
+        return [{ label: "Minecraft", path: "options.txt", modified: now - 90000, count: 130, era: "modern" }];
+      case "optimization_plan":
+      case "scan_hardware":
+        return {
+          hardware: { cpu: "Example CPU", cores: 6, threads: 12, ram_mb: 16384, gpu: "Example GPU", vram_mb: 8192, gpu_integrated: false, ping_ms: 40 },
+          categories: { weak_gpu: false, weak_cpu: false, low_ram: true, slow_net: true, strong: false },
+          mods: ["sodium", "lithium", "ferrite-core"],
+          ram_mb: 4096,
+        };
+      case "list_screenshots":
+      case "skin_backups":
+      case "skin_overrides":
+      case "mr_versions":
+        return [];
+      case "skin_profile":
+        return { name: "Player", skins: [], capes: [] };
       default:
         return null;
     }

@@ -74,3 +74,12 @@ kbd {
   padding: 3px 7px; border-radius: 6px; color: var(--color-text);
   background: var(--color-panel-2); border: 1px solid var(--color-line); border-bottom-width: 2px;
 }
+
+/* Arabic in the left-to-right layout: each text takes the direction of its first letter, so names such as
+   "Viento HUD" inside a sentence do not change the order of its words. */
+html:lang(ar) body {
+  text-align: left;
+}
+html:lang(ar) body :is(p, span, h1, h2, h3, div, button, label, li, a) {
+  unicode-bidi: plaintext;
+}

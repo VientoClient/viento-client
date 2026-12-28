@@ -1,0 +1,12 @@
+{
+  "viento-hud.set.color": "Text colour",
+  "module.viento-hud.armor": "Armour Status",
+  "viento-hud.opt.colorize": "Colour by value",
+  "viento-hud.opt.warn": "Low durability colours",
+  "viento-hud.opt.xcolor": "Colour",
+  "viento-hud.opt.xdot": "Centre dot",
+  "viento-hud.preset.pvp.about": "CPS, keys, combo, armour",
+  "viento-hud.preset.survival.about": "Direction, day, light, armour",
+  "about.viento-hud.armor": "Your armour and how much wear is left.",
+  "about.viento-hud.crosshair": "Your own crosshair: shape, colour and size."
+}

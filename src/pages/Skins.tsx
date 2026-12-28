@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { SkinViewer } from "skinview3d";
 import { PageHeader } from "../components/PageHeader";
 import { tr } from "../i18n/tr";
+import { locale } from "../i18n/language";
 import { isTauri } from "../lib/accounts";
 
 interface Cape {
@@ -426,7 +427,7 @@ export function SkinsPage() {
                 <div key={b.file} className="flex items-center gap-3 rounded-lg bg-panel-2 border border-line p-1.5">
                   <Face src={b.skin} size={36} />
                   <div className="flex-1 min-w-0 text-xs">
-                    <div>{new Date(b.time * 1000).toLocaleString()}</div>
+                    <div>{new Date(b.time * 1000).toLocaleString(locale)}</div>
                     <div className="text-muted">{b.variant === "slim" ? tr.skins.slim : tr.skins.classic}</div>
                   </div>
                   <button onClick={() => { setVariant(b.variant); loadImage(b.skin); }} className="h-7 px-2 rounded-md text-xs text-muted hover:text-text">{tr.skins.toEditor}</button>

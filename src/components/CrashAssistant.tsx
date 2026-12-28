@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { AlertTriangle, Check, CheckCircle2, Copy, ExternalLink, FileText, History, Info, Loader2, Minus, Plus, RefreshCw, Stethoscope, Wrench, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { tr } from "../i18n/tr";
+import { locale } from "../i18n/language";
 
 interface FileRef {
   kind: "crash" | "log" | "hs_err";
@@ -79,7 +80,7 @@ interface HistoryItem {
   changes: Changes;
 }
 
-const date = (secs: number) => new Date(secs * 1000).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+const date = (secs: number) => new Date(secs * 1000).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" });
 const changeCount = (c: Changes) => c.added.length + c.removed.length + c.updated.length;
 
 function changesText(c: Changes): string[] {

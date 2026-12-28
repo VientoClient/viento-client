@@ -186,7 +186,7 @@ pub async fn apply(
 
     // Forget skip reasons of optimization mods that are no longer planned.
     for s in crate::conflicts::skipped(profile_dir) {
-        if !["emotes", "skins", "cosmetics", "borderless"].contains(&s.key.as_str()) && !wanted.contains(&s.key.as_str()) {
+        if !["emotes", "online-emotes", "skins", "cosmetics", "borderless"].contains(&s.key.as_str()) && !wanted.contains(&s.key.as_str()) {
             crate::conflicts::set_skipped(profile_dir, &s.key, None);
         }
     }

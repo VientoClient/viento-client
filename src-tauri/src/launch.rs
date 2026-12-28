@@ -159,7 +159,14 @@ pub fn spawn(app: AppHandle, java: PathBuf, args: Vec<String>, cwd: PathBuf, pro
     cmd.args(&args).current_dir(&cwd).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    if let Some(d) = &profile_dir {
+        crate::playtime::recover(d);
+    }
     let mut child = cmd.spawn().map_err(|e| AppError::Other(format!("cannot start Java: {e}")))?;
+    if let Some(d) = &profile_dir {
+        crate::playtime::begin(d);
+    }
+    let started = std::time::Instant::now();
     let pid = child.id().unwrap_or(0);
 
     let stdout = child.stdout.take();
@@ -184,10 +191,12 @@ pub fn spawn(app: AppHandle, java: PathBuf, args: Vec<String>, cwd: PathBuf, pro
     }
     tauri::async_runtime::spawn(async move {
         let code = child.wait().await.ok().and_then(|s| s.code()).unwrap_or(-1);
+        let played = started.elapsed();
         let game_dir = cwd.clone();
         if let Some(d) = profile_dir {
             let a3 = app.clone();
             let _ = tokio::task::spawn_blocking(move || {
+                crate::playtime::end(&d, played);
                 let off = crate::conflicts::after_exit(&d, code, &game_dir);
                 if !off.is_empty() {
                     let _ = a3.emit("auto-rollback", off);

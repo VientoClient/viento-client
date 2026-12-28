@@ -1,6 +1,6 @@
 # Runs the finished HUD jars in the real game with a loader installed by Viento itself (debug build of the app,
 # "cargo build" first), on a hidden Windows desktop. Prints one line per loader and version.
-# -mods <folder>: also load the mods of a real profile (they are only copied).
+# -mods <folder>: also load the mods of a real profile (they are only copied); "{spec}" in it becomes <loader>-<mc>.
 # Usage: .\loadertest.ps1 forge:1.20.1 neoforge:1.21.1 ...     Logs and pictures: .loadertest\<loader>-<mc>
 [CmdletBinding(PositionalBinding = $false)]
 param([Parameter(ValueFromRemainingArguments)][string[]]$list, [int]$jobs = 3, [string]$app, [string]$mods, [string]$name)
@@ -66,7 +66,9 @@ while ($waiting.Count -or $running.Count) {
         if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
         New-Item -ItemType Directory -Force "$dir\mods", "$dir\config" | Out-Null
         Copy-Item (Get-HudJar $loader $mc) "$dir\mods\viento-hud.jar"
-        if ($mods) { Get-ChildItem -LiteralPath $mods -Filter *.jar | Where-Object Name -notlike 'viento-hud*' | Copy-Item -Destination "$dir\mods" }
+        if ($mods) { Get-ChildItem -LiteralPath $mods.Replace('{spec}', "$loader-$mc") -Filter *.jar | Where-Object Name -notlike 'viento-hud*' | Copy-Item -Destination "$dir\mods" }
+        if ($mods -and (Test-Path "$($mods.Replace('{spec}', "$loader-$mc"))\..\emotes")) { Copy-Item "$($mods.Replace('{spec}', "$loader-$mc"))\..\emotes" $dir -Recurse }
+        if (($mods -and (Test-Path "$dir\mods\*fabric*api*.jar")) -or (Test-Path "$dir\mods\*qsl*.jar")) { }
         elseif ($loader -eq 'fabric' -or $loader -eq 'quilt') { Copy-Item (Get-FabricApi $mc) "$dir\mods" }
         [IO.File]::WriteAllText("$dir\config\fml.toml", "earlyWindowControl = false`n")
         [IO.File]::WriteAllLines("$dir\options.txt", [string[]]@('version:1343', 'pauseOnLostFocus:false', 'soundCategory_master:0.0', 'guiScale:2', 'renderDistance:4', 'tutorialStep:none', 'skipMultiplayerWarning:true', 'onboardAccessibility:false'))

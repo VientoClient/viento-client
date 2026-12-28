@@ -108,6 +108,9 @@ pub fn folder_for(kind: &str) -> &'static str {
     }
 }
 
+/// How the error of `install` starts when a mod or one it needs has no build for the profile.
+pub const NO_VERSION: &str = "no compatible version of";
+
 /// Loaders whose mods a profile can use. Quilt also runs most Fabric mods.
 /// "host+guest" (experimental bridge, see bridge.rs) allows both.
 fn compatible_loaders(loader: &str) -> Vec<&'static str> {
@@ -215,6 +218,24 @@ pub async fn compatible_versions(http: &Client, project: &str, kind: &str, mc: &
     Ok(check(r)?.json().await?)
 }
 
+/// Builds of a mod that another mod needs. Libraries are often not marked for a small update yet:
+/// 26.4.1 then takes the build of 26.4 (the loader still checks the range written in the file).
+async fn needed_versions(http: &Client, project: &str, kind: &str, mc: &str, loader: &str) -> AppResult<Vec<Version>> {
+    let v = compatible_versions(http, project, kind, mc, loader).await?;
+    match base_of_update(mc) {
+        Some(base) if v.is_empty() && kind == "mod" => compatible_versions(http, project, kind, base, loader).await,
+        _ => Ok(v),
+    }
+}
+
+/// "26.4.1" -> "26.4". Only for the year-based versions; 1.21.1 and 1.21 differ too much.
+fn base_of_update(mc: &str) -> Option<&str> {
+    let (base, last) = mc.rsplit_once('.')?;
+    let (year, drop) = base.split_once('.')?;
+    let ok = year.parse::<u32>().is_ok_and(|y| y >= 26) && drop.parse::<u32>().is_ok() && last.parse::<u32>().is_ok();
+    ok.then_some(base)
+}
+
 async fn get_version(http: &Client, id: &str) -> AppResult<Version> {
     check_id(id)?;
     let r = http.get(format!("{API}/version/{id}")).send().await?;
@@ -279,13 +300,11 @@ pub async fn install(
             continue; // dependency already there
         }
         let v = match vid {
-            Some(id) => get_version(http, &id).await?,
-            None => compatible_versions(http, &pid, kind, mc, loader)
-                .await?
-                .into_iter()
-                .next()
-                .ok_or_else(|| AppError::Other(format!("no compatible version of {pid} for {mc} / {loader}")))?,
+            Some(id) => Some(get_version(http, &id).await?),
+            None if is_root => compatible_versions(http, &pid, kind, mc, loader).await?.into_iter().next(),
+            None => needed_versions(http, &pid, kind, mc, loader).await?.into_iter().next(),
         };
+        let v = v.ok_or_else(|| AppError::Other(format!("{NO_VERSION} {pid} for {mc} / {loader}")))?;
         let file = primary_file(&v)?;
         let dir = profile_dir.join(folder_for(kind));
         jobs.push(job_for(file, &dir)?);
@@ -611,7 +630,7 @@ pub async fn plan(http: &Client, profile_dir: &Path, kind: &str, mc: &str, loade
                     if seen.insert(pid.clone()) {
                         required.push(pid.clone());
                         if !by_pid.contains_key(&pid) {
-                            if let Ok(Some(dv)) = compatible_versions(http, &pid, kind, mc, loader).await.map(|l| l.into_iter().next()) {
+                            if let Ok(Some(dv)) = needed_versions(http, &pid, kind, mc, loader).await.map(|l| l.into_iter().next()) {
                                 queue.push(dv);
                             }
                         }
@@ -774,6 +793,14 @@ pub async fn transfer_preview(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn base_version_of_small_updates() {
+        assert_eq!(base_of_update("26.4.1"), Some("26.4"));
+        for v in ["26.4", "1.21.1", "1.21.11", "26.4.x", ""] {
+            assert_eq!(base_of_update(v), None, "{v}");
+        }
+    }
 
     #[test]
     fn ids_for_url_paths() {

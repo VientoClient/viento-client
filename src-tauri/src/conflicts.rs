@@ -40,18 +40,30 @@ fn read_entry(z: &mut zip::ZipArchive<std::fs::File>, name: &str) -> Option<Stri
     Some(s)
 }
 
+/// A section line of a mods.toml without its comment: "[[mods]] #mandatory" -> "[[mods]]".
+fn toml_section(line: &str) -> Option<&str> {
+    line.starts_with('[').then(|| line.split('#').next().unwrap_or("").trim_end())
+}
+
+/// The quoted value of a mods.toml line (both "x" and 'x' are allowed).
+fn toml_value(line: &str) -> Option<&str> {
+    let v = line.split_once('=')?.1.trim_start();
+    let quote = v.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    v[1..].split(quote).next()
+}
+
 /// ids from a mods.toml / neoforge.mods.toml: only the [[mods]] entries, not the dependencies.
 fn toml_ids(s: &str) -> Vec<String> {
     let mut out = vec![];
     let mut in_mods = false;
     for line in s.lines() {
         let t = line.trim();
-        if t.starts_with('[') {
-            in_mods = t == "[[mods]]";
+        if let Some(section) = toml_section(t) {
+            in_mods = section == "[[mods]]";
             continue;
         }
         if in_mods && t.starts_with("modId") {
-            if let Some(v) = t.split('"').nth(1) {
+            if let Some(v) = toml_value(t) {
                 out.push(v.to_lowercase());
             }
         }
@@ -80,7 +92,7 @@ fn toml_breaks(s: &str) -> Vec<String> {
         if !in_dep {
             continue;
         }
-        let val = t.split('"').nth(1).unwrap_or("");
+        let val = toml_value(t).unwrap_or("");
         if t.starts_with("modId") {
             id = val.to_string();
         } else if t.starts_with("type") && val.eq_ignore_ascii_case("incompatible") {
@@ -216,7 +228,9 @@ pub fn check(dir: &Path, player: &[(String, Vec<String>)], key: &str, own: Optio
         Some("crash") => return Some("@crash".into()),
         Some("on") => {}
         _ => {
-            if player.len() >= MODPACK_MODS {
+            // Viento's other automatic mods are in the list too (they can clash), but do not make a modpack.
+            let auto: Vec<String> = crate::extras::ours(dir).into_values().flatten().chain(crate::perf::ours(dir).into_values()).collect();
+            if player.iter().filter(|(f, _)| !auto.contains(f)).count() >= MODPACK_MODS {
                 return Some("@modpack".into());
             }
         }
@@ -314,6 +328,10 @@ mod tests {
     fn toml_reads_only_mod_entries() {
         let s = "[[mods]]\nmodId=\"embeddium\"\n[[dependencies.embeddium]]\nmodId=\"neoforge\"\n[[mods]]\nmodId = \"sodium\"\n";
         assert_eq!(toml_ids(s), vec!["embeddium", "sodium"]);
+        // written like Emotecraft's own file
+        let s = "[[mods]] #mandatory\n# The modid\nmodId='emotecraft' #x\n[[dependencies.emotecraft]] #y\nmodId=\"grimac\"\ntype=\"incompatible\"\n";
+        assert_eq!(toml_ids(s), vec!["emotecraft"]);
+        assert_eq!(toml_breaks(s), vec!["grimac"]);
     }
 
     #[test]

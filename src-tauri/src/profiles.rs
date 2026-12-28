@@ -43,6 +43,8 @@ pub struct ProfileView {
     #[serde(flatten)]
     pub profile: Profile,
     pub mod_count: usize,
+    /// Seconds played so far (playtime.rs).
+    pub play_seconds: u64,
     pub dir: String,
 }
 
@@ -106,7 +108,7 @@ impl ProfileStore {
                             .count()
                     })
                     .unwrap_or(0);
-                ProfileView { profile: p.clone(), mod_count, dir: dir.to_string_lossy().into_owned() }
+                ProfileView { profile: p.clone(), mod_count, play_seconds: crate::playtime::read(&dir).total, dir: dir.to_string_lossy().into_owned() }
             })
             .collect();
         // Most recently played first, then newest.
@@ -179,6 +181,7 @@ impl ProfileStore {
         p.created_at = now();
         p.last_played = None;
         copy_dir(&self.dir(&src.id), &self.dir(&p.id))?;
+        crate::playtime::reset(&self.dir(&p.id));
         self.list.push(p.clone());
         self.save()?;
         Ok(p)

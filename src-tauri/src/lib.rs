@@ -24,6 +24,7 @@ mod modrinth;
 mod mojang;
 mod news;
 mod perf;
+mod playtime;
 mod rpc;
 mod servers;
 mod share;
@@ -1232,7 +1233,7 @@ async fn apply_perf_to_profile(app: &tauri::AppHandle, state: &AppState, p: &pro
     let (mods, opts) = if opt_on { (hardware::plan_mods(&cats), hardware::plan_options(&cats)) } else { (vec![], vec![]) };
     perf::apply(app, &state.http, &dir, &p.mc_version, &p.loader, &mode, &mods, &opts).await?;
     hud::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, hud_on, &mode).await?;
-    extras::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, &extras::EMOTES, emotes).await?;
+    extras::ensure_emotes(app, &state.http, &dir, &p.mc_version, &p.loader, emotes).await?;
     extras::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, &extras::COSMETICS, cosmetics).await?;
     extras::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, &extras::SKINS, skins).await?;
     if skins && extras::SKINS.loaders.contains(&p.loader.as_str()) {
@@ -1958,6 +1959,13 @@ fn selftest(app: tauri::AppHandle, version: String) {
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
         let started = Instant::now();
+        // VIENTO_SELFTEST_EMOTES=<folder>: only puts the emote mods into <folder>\mods (for loadertest.ps1 -mods).
+        if let Ok(d) = std::env::var("VIENTO_SELFTEST_EMOTES") {
+            let (loader, mc) = version.split_once(':').unwrap_or(("vanilla", version.as_str()));
+            let r = extras::ensure_emotes(&app, &state.http, std::path::Path::new(&d), mc, loader, true).await;
+            println!("EMOTES {version}: {r:?} {:?}", extras::ours(std::path::Path::new(&d)));
+            return app.exit(r.is_err() as i32);
+        }
         // "1.21.4" or "fabric:1.21.4" / "quilt:1.21.4"
         let (loader, mc) = version.split_once(':').unwrap_or(("vanilla", version.as_str()));
         let code = match install_with_loader(&app, &state, mc, loader, None, None).await {

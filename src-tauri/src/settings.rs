@@ -20,7 +20,7 @@ pub struct Settings {
     pub viento_hud: bool,
     /// Discord Rich Presence ("Playing 1.21.4 Fabric").
     pub discord_rpc: bool,
-    /// Emotecraft on Fabric/Quilt profiles.
+    /// Emotecraft + Online Emotes (relay server of the Emotecraft team).
     pub emotes: bool,
     /// Cosmetica (free capes/cosmetics, third-party servers) on Fabric/Quilt profiles.
     pub cosmetics: bool,

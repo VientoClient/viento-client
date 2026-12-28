@@ -1,98 +1,93 @@
-import { ChevronDown, Download, Loader2, Play, Plus, X } from "lucide-react";
-import { useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { ArrowRight, Download, FolderOpen, Loader2, LogIn, MoreHorizontal, Package, Pencil, Play, Plus, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { tr } from "../i18n/tr";
-import { useAccounts } from "../lib/accounts";
+import { isTauri, useAccounts } from "../lib/accounts";
 import { useGame } from "../lib/game";
-import { formatDate, loaderLabel, useProfiles } from "../lib/profiles";
-import { SkinHead } from "../components/SkinHead";
+import { loaderLabel, timeAgo, useProfiles, type Profile } from "../lib/profiles";
+import { ProfileIcon } from "../components/ProfileIcon";
+import { WindBackdrop } from "../components/WindBackdrop";
+import { Menu } from "../components/Menu";
 import { ProfileDialog } from "../components/ProfileDialog";
 import { GameLog } from "../components/GameLog";
 import { NewsPanel } from "../components/NewsPanel";
 
-export function HomePage({ onAccounts }: { onAccounts: () => void }) {
+export function HomePage({ onAccounts, onProfiles }: { onAccounts: () => void; onProfiles: (openId?: string) => void }) {
   const { active } = useAccounts();
   const game = useGame();
-  const { profiles, selected, select, create } = useProfiles();
+  const { profiles, selected, select, create, update, openFolder, loading } = useProfiles();
   const busy = game.phase !== "idle";
-  const [open, setOpen] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const recent = profiles.slice(0, 3);
+  const [dialog, setDialog] = useState<"create" | "edit" | null>(null);
+  const hero = useRef<HTMLElement>(null);
+  /** Progress, errors and the log belong to one profile: do not show them under another. */
+  const mine = busy || game.profileId === null || game.profileId === selected?.id;
+  const [folderError, setFolderError] = useState<string | null>(null);
+  const recent = profiles.filter((p) => p.id !== selected?.id).slice(0, 4);
+  useEffect(() => setFolderError(null), [selected?.id]);
 
   return (
-    <div className="min-h-full flex flex-col">
+    <div className="min-h-full p-4 grid grid-cols-[minmax(0,1fr)_248px] min-[1080px]:grid-cols-[minmax(0,1fr)_272px] gap-4">
+      <div className="min-w-0 flex flex-col gap-3.5">
       {/* Hero: grows with its content (game log, errors), the page scrolls */}
-      <section className="relative grow shrink-0 min-h-[330px] overflow-hidden flex flex-col">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_20%_10%,#1d4f66_0%,transparent_55%),radial-gradient(ellipse_at_85%_80%,#2b2f6b_0%,transparent_50%),linear-gradient(180deg,#0e151d,#0a0e13)]" />
-        <WindBackdrop />
-        <div className="relative flex-1 flex flex-col justify-end p-10 gap-5">
-          <div>
-            <p className="text-muted text-sm">{tr.home.welcome}</p>
-            <h1 className="text-4xl font-bold tracking-tight mt-1">{selected?.name ?? "Viento"}</h1>
-            {selected && (
-              <p className="text-muted mt-2 text-sm">
-                {selected.mc_version} · {loaderLabel[selected.loader]} · {selected.mod_count} {tr.profiles.mods}
-              </p>
-            )}
-          </div>
-
-          <div className="flex items-center gap-3 flex-wrap">
-            <button
-              disabled={busy || !selected}
-              onClick={() => selected && game.play(selected.id)}
-              className="group h-14 pl-7 pr-9 rounded-2xl bg-accent text-[#04202a] font-extrabold text-lg tracking-wider flex items-center gap-3 shadow-[0_8px_30px_-6px_#3ec5e880] hover:brightness-110 active:scale-[0.98] transition disabled:opacity-60 disabled:cursor-wait"
-            >
-              {busy ? <Loader2 size={22} className="animate-spin" /> : <Play size={22} fill="currentColor" />}
-              {game.phase === "running" ? tr.home.running : game.phase === "launching" ? tr.home.launching : tr.home.play}
-            </button>
-
-            <div className="relative">
-              <button
-                onClick={() => setOpen((o) => !o)}
-                className="h-14 px-4 rounded-2xl bg-panel/80 backdrop-blur border border-line flex items-center gap-3 hover:bg-panel-2"
-              >
-                <span className="w-3 h-3 rounded-full" style={{ background: selected?.color ?? "#8b98a8" }} />
-                <div className="text-left">
-                  <div className="text-[11px] text-muted leading-none">{tr.home.selectedProfile}</div>
-                  <div className="text-sm font-semibold mt-1 max-w-[180px] truncate">{selected?.name ?? "-"}</div>
-                </div>
-                <ChevronDown size={16} className="text-muted ml-2" />
-              </button>
-              {open && (
-                <div className="absolute bottom-16 left-0 w-72 max-h-80 overflow-y-auto rounded-xl bg-panel border border-line p-1 shadow-xl z-10">
-                  {profiles.map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() => {
-                        select(p.id);
-                        setOpen(false);
-                      }}
-                      className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-panel-2 text-left"
-                    >
-                      <span className="w-2.5 h-2.5 rounded-full" style={{ background: p.color }} />
-                      <span className="flex-1 text-sm truncate">{p.name}</span>
-                      <span className="text-xs text-muted">{p.mc_version}</span>
-                    </button>
-                  ))}
-                  <button
-                    onClick={() => {
-                      setOpen(false);
-                      setCreating(true);
-                    }}
-                    className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-panel-2 text-left text-sm text-accent"
-                  >
-                    <Plus size={14} /> {tr.profiles.create}
-                  </button>
-                </div>
-              )}
+      <section ref={hero} tabIndex={-1} className="outline-none relative grow shrink-0 min-h-[270px] flex flex-col">
+        {/* Clipped on its own, so the menu can open over the edge */}
+        <div className="absolute inset-0 overflow-hidden rounded-[20px] border border-line">
+          <WindBackdrop />
+        </div>
+        <div className="relative flex-1 flex flex-col justify-end p-7 gap-5">
+            <div className="flex items-center gap-5 min-w-0">
+              {selected && <ProfileIcon name={selected.name} color={selected.color} icon={selected.icon} size={84} />}
+              <div className="min-w-0">
+                <p className="text-muted text-sm">{active ? tr.home.welcomeName.replace("{name}", active.name) : tr.home.welcome}</p>
+                <h1 className="text-4xl font-bold tracking-tight mt-1 truncate pb-1">{selected?.name ?? (loading ? "Viento" : tr.home.noProfile)}</h1>
+                <p className="text-muted mt-1 text-sm">
+                  {selected
+                    ? `${selected.mc_version} · ${loaderLabel[selected.loader]} · ${selected.mod_count} ${tr.profiles.mods} · ${timeAgo(selected.last_played) ?? tr.profiles.never}`
+                    : !loading && tr.home.noProfileText}
+                </p>
+              </div>
             </div>
 
-            <button
-              disabled={busy || !selected}
-              onClick={() => selected && game.install(selected.id)}
-              className="h-14 px-4 rounded-2xl bg-panel/80 border border-line text-sm text-muted hover:text-text flex items-center gap-2 disabled:opacity-50"
-            >
-              <Download size={17} /> {tr.home.downloadOnly}
-            </button>
+          <div className="flex items-center gap-3 flex-wrap">
+            {!selected && !loading ? (
+              <MainButton icon={<Plus size={22} />} label={tr.profiles.create} onClick={() => setDialog("create")} />
+            ) : !active ? (
+              <MainButton icon={<LogIn size={21} />} label={tr.home.signIn} onClick={onAccounts} />
+            ) : (
+              <MainButton
+                disabled={busy || !selected}
+                icon={busy ? <Loader2 size={22} className="animate-spin" /> : <Play size={22} fill="currentColor" />}
+                label={game.phase === "running" ? tr.home.running : game.phase === "launching" ? tr.home.launching : tr.home.play}
+                onClick={() => selected && game.play(selected.id)}
+              />
+            )}
+
+            {selected && (
+              <>
+                <SideButton icon={<Package size={18} />} label={tr.nav.mods} onClick={() => onProfiles(selected.id)} />
+                <SideButton
+                  icon={<FolderOpen size={18} />}
+                  label={tr.home.folder}
+                  onClick={() => {
+                    setFolderError(null);
+                    openFolder(selected.id).catch((e) => setFolderError(String((e as { detail?: string })?.detail ?? e)));
+                  }}
+                />
+                <Menu
+                  up
+                  label={tr.home.more}
+                  button={
+                    <span className="w-14 h-14 rounded-2xl bg-panel/80 border border-line grid place-items-center hover:bg-panel-2">
+                      <MoreHorizontal size={20} />
+                    </span>
+                  }
+                  items={[
+                    { icon: Pencil, label: tr.profiles.edit, run: () => setDialog("edit"), disabled: busy },
+                    { icon: Download, label: tr.home.downloadOnly, title: tr.home.vanillaNote, run: () => game.install(selected.id), disabled: busy },
+                  ]}
+                />
+              </>
+            )}
           </div>
 
           {game.progress && (
@@ -111,7 +106,7 @@ export function HomePage({ onAccounts }: { onAccounts: () => void }) {
               </div>
             </div>
           )}
-          {game.error && (
+          {mine && game.error && (
             <div
               className={`max-w-xl rounded-xl border p-3 text-xs flex gap-2 ${
                 game.error.code === "app_not_approved" ? "border-warn/40 bg-warn/10 text-warn" : "border-red-500/40 bg-red-500/10 text-red-300"
@@ -126,78 +121,156 @@ export function HomePage({ onAccounts }: { onAccounts: () => void }) {
               </button>
             </div>
           )}
-          {game.installedOk && <p className="text-xs text-good">{tr.home.installed}</p>}
-          {game.lastExit !== null && <p className="text-xs text-muted">{tr.home.exited.replace("{code}", String(game.lastExit))}</p>}
-          <GameLog />
-          {active ? (
-            <div className="flex items-center gap-2 text-xs text-muted">
-              <SkinHead url={active.skin_url} name={active.name} size={20} />
-              {active.name}
-            </div>
-          ) : (
-            <button onClick={onAccounts} className="self-start text-xs text-warn hover:underline">
-              {tr.home.noAccount}
-            </button>
-          )}
+          {folderError && <p className="text-xs text-red-300 break-all">{folderError}</p>}
+          {mine && game.installedOk && <p className="text-xs text-good">{tr.home.installed}</p>}
+          {mine && game.lastExit !== null && <p className="text-xs text-muted">{tr.home.exited.replace("{code}", String(game.lastExit))}</p>}
+          {mine && <GameLog />}
+          {!active && <p className="text-xs text-muted">{tr.home.signInHint}</p>}
         </div>
       </section>
 
-      <NewsPanel />
-
       {/* Recent profiles */}
       {recent.length > 0 && (
-        <section className="shrink-0 p-6 pt-5 bg-bg border-t border-line">
-          <h2 className="text-sm font-semibold text-muted mb-3">{tr.home.recent}</h2>
-          <div className="grid grid-cols-3 gap-3">
+        <section className="shrink-0">
+          <div className="flex items-center justify-between mb-2.5 px-0.5">
+            <h2 className="text-sm font-semibold text-muted">{tr.home.recent}</h2>
+            <button onClick={() => onProfiles()} className="text-xs text-accent flex items-center gap-1 hover:underline">
+              {tr.home.allProfiles} <ArrowRight size={13} />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
             {recent.map((p) => (
-              <button
+              <div
                 key={p.id}
-                onClick={() => select(p.id)}
-                className={`text-left rounded-xl p-4 bg-panel border transition ${
-                  selected?.id === p.id ? "border-accent/60" : "border-line hover:border-muted/40"
-                }`}
+                className="group relative rounded-xl bg-panel border border-line hover:border-muted/40 transition"
               >
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full" style={{ background: p.color }} />
-                  <span className="font-semibold text-sm truncate">{p.name}</span>
-                </div>
-                <div className="text-xs text-muted mt-2">
-                  {p.mc_version} · {loaderLabel[p.loader]}
-                </div>
-                <div className="text-[11px] text-muted/70 mt-1">
-                  {tr.home.lastPlayed}: {formatDate(p.last_played) ?? tr.profiles.never}
-                </div>
-              </button>
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    select(p.id);
+                    hero.current?.focus({ preventScroll: true }); // this card leaves the list
+                  }}
+                  className="w-full text-left p-3.5 flex items-center gap-3 rounded-xl"
+                >
+                  <ProfileIcon name={p.name} color={p.color} icon={p.icon} size={40} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold text-sm truncate pr-8">{p.name}</span>
+                    <span className="block text-xs text-muted mt-0.5 truncate">
+                      {p.mc_version} · {loaderLabel[p.loader]}
+                    </span>
+                    <span className="block text-[11px] text-muted mt-0.5">{timeAgo(p.last_played) ?? tr.profiles.never}</span>
+                  </span>
+                </button>
+                {active && (
+                  <button
+                    disabled={busy}
+                    title={tr.home.play}
+                    aria-label={`${tr.home.play}: ${p.name}`}
+                    onClick={() => {
+                      select(p.id);
+                      game.play(p.id);
+                    }}
+                    className="absolute right-3 top-3 w-8 h-8 rounded-lg bg-accent text-[#04202a] grid place-items-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition disabled:hidden"
+                  >
+                    <Play size={15} fill="currentColor" />
+                  </button>
+                )}
+              </div>
             ))}
           </div>
         </section>
       )}
 
-      {creating && <ProfileDialog onClose={() => setCreating(false)} onSubmit={create} />}
+      {profiles.length > 0 && (
+        <button
+          disabled={busy}
+          onClick={() => setDialog("create")}
+          className="disabled:opacity-50 shrink-0 h-11 rounded-xl border border-dashed border-line text-[13px] text-muted hover:text-text hover:border-accent/50 transition flex items-center justify-center gap-2"
+        >
+          <Plus size={16} /> {tr.profiles.create}
+        </button>
+      )}
+      </div>
+
+      <aside className="min-w-0 flex flex-col gap-3.5">
+        {selected && <InGameKeys profile={selected} />}
+        <NewsPanel />
+      </aside>
+
+      {dialog === "create" && <ProfileDialog onClose={() => setDialog(null)} onSubmit={create} />}
+      {dialog === "edit" && selected && <ProfileDialog initial={selected} onClose={() => setDialog(null)} onSubmit={(i) => update(selected.id, i)} />}
     </div>
   );
 }
 
-function WindBackdrop() {
-  const lines = [
-    "M-50 120 C 200 60, 420 180, 900 100",
-    "M-50 200 C 260 150, 520 260, 1000 180",
-    "M-50 280 C 180 240, 600 330, 1100 250",
-    "M-50 360 C 300 320, 560 420, 1200 330",
+function MainButton({ icon, label, onClick, disabled }: { icon: React.ReactNode; label: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      disabled={disabled}
+      onClick={onClick}
+      className="h-14 pl-7 pr-9 rounded-2xl bg-accent text-[#04202a] font-extrabold text-lg tracking-wide flex items-center gap-3 shadow-[0_8px_30px_-6px_#3ec5e880] hover:brightness-110 active:scale-[0.98] transition disabled:opacity-60 disabled:cursor-wait"
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}
+
+function SideButton({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="h-14 px-4 rounded-2xl bg-panel/80 border border-line text-sm flex items-center gap-2.5 hover:bg-panel-2">
+      {icon}
+      {label}
+    </button>
+  );
+}
+
+/** What the keys do once the game is open, or why the HUD is missing in this profile. */
+function InGameKeys({ profile }: { profile: Profile }) {
+  const [state, setState] = useState<"on" | "off" | "none" | null>(null);
+  useEffect(() => {
+    setState(null);
+    if (!isTauri()) return;
+    let current = true;
+    Promise.all([
+      invoke<boolean>("hud_supported", { mc: profile.mc_version, loader: profile.loader }),
+      invoke<{ settings: { viento_hud?: boolean } }>("get_settings"),
+    ])
+      .then(([ok, v]) => current && setState(!ok ? "none" : v.settings.viento_hud === false ? "off" : "on"))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [profile.mc_version, profile.loader]);
+  if (!state) return null;
+  const t = tr.home;
+  const keys = [
+    [t.keyShift, t.keyMenu],
+    ["C", t.keyZoom],
+    ...(profile.mc_version === "1.8.9" ? [] : [["F2", t.keyShot]]),
   ];
   return (
-    <svg className="absolute inset-0 w-full h-full opacity-40" viewBox="0 0 1100 450" preserveAspectRatio="none">
-      {lines.map((d, i) => (
-        <path
-          key={i}
-          d={d}
-          className="wind-line"
-          stroke={i % 2 ? "#7c8cff" : "#3ec5e8"}
-          strokeWidth={1.6}
-          fill="none"
-          style={{ animationDelay: `${i * 1.3}s` }}
-        />
-      ))}
-    </svg>
+    <div className="shrink-0 rounded-2xl bg-panel border border-line p-4">
+      <h2 className="text-sm font-semibold">{t.inGame}</h2>
+      <p className={`text-[11px] mt-0.5 ${state === "on" ? "text-good" : "text-muted"}`}>
+        {state === "on" ? t.hudOn : state === "off" ? t.hudOff : t.hudNone}
+      </p>
+      {state === "on" && (
+        <div className="mt-3 grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-xs text-muted">
+          {keys.map(([k, text]) => (
+            <Key key={k} k={k} text={text} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Key({ k, text }: { k: string; text: string }) {
+  return (
+    <>
+      <kbd className="justify-self-start">{k}</kbd>
+      <span>{text}</span>
+    </>
   );
 }

@@ -1,7 +1,6 @@
 // World safety helpers: backups before changing a world, and datapack validation.
 
 use crate::error::{AppError, AppResult};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// Zips a whole world folder into <profile>/backups/<world>-<unix time>.zip.
@@ -11,27 +10,41 @@ pub fn backup_world(profile_dir: &Path, world: &str) -> AppResult<PathBuf> {
     let dir = profile_dir.join("backups");
     std::fs::create_dir_all(&dir).map_err(|e| AppError::Storage(e.to_string()))?;
     let dest = dir.join(format!("{world}-{}.zip", crate::profiles::now()));
-    let file = std::fs::File::create(&dest).map_err(|e| AppError::Storage(e.to_string()))?;
+    // Written under another name first: a half finished zip must never count as a backup.
+    let part = dest.with_extension("zip.part");
+    let done = write_zip(&src, &part).and_then(|_| std::fs::rename(&part, &dest).map_err(|e| AppError::Storage(e.to_string())));
+    if let Err(e) = done {
+        let _ = std::fs::remove_file(&part);
+        return Err(e);
+    }
+    Ok(dest)
+}
+
+fn write_zip(src: &Path, dest: &Path) -> AppResult<()> {
+    let file = std::fs::File::create(dest).map_err(|e| AppError::Storage(e.to_string()))?;
     let mut zw = zip::ZipWriter::new(file);
-    let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).large_file(true);
 
     fn walk(base: &Path, dir: &Path, zw: &mut zip::ZipWriter<std::fs::File>, opts: zip::write::SimpleFileOptions) -> AppResult<()> {
         for e in std::fs::read_dir(dir).map_err(|e| AppError::Storage(e.to_string()))?.filter_map(Result::ok) {
             let p = e.path();
+            if crate::download::is_link(&p) {
+                continue;
+            }
             if p.is_dir() {
                 walk(base, &p, zw, opts)?;
             } else if e.file_name() != "session.lock" {
                 let rel = p.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/");
                 zw.start_file(rel, opts).map_err(|e| AppError::Storage(e.to_string()))?;
-                let data = std::fs::read(&p).map_err(|e| AppError::Storage(e.to_string()))?;
-                zw.write_all(&data).map_err(|e| AppError::Storage(e.to_string()))?;
+                let mut data = std::fs::File::open(&p).map_err(|e| AppError::Storage(e.to_string()))?;
+                std::io::copy(&mut data, zw).map_err(|e| AppError::Storage(e.to_string()))?;
             }
         }
         Ok(())
     }
-    walk(&src, &src, &mut zw, opts)?;
+    walk(src, src, &mut zw, opts)?;
     zw.finish().map_err(|e| AppError::Storage(e.to_string()))?;
-    Ok(dest)
+    Ok(())
 }
 
 /// Backs up every world whose newest backup is older than `max_age` seconds (or missing).
@@ -67,22 +80,47 @@ pub fn is_valid_datapack(zip_path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Removes any downloaded files that are not valid datapacks. Returns the rejected names.
-pub fn reject_invalid_datapacks(world_dir: &Path, names: &[String]) -> Vec<String> {
+/// Moves the valid datapacks from a staging folder into `dest`, replacing same-named files only
+/// now. Invalid files are deleted from staging. Returns the rejected names.
+pub fn move_valid_datapacks(staged: &Path, dest: &Path, names: &[String]) -> AppResult<Vec<String>> {
+    std::fs::create_dir_all(dest).map_err(|e| AppError::Storage(e.to_string()))?;
     let mut bad = vec![];
     for n in names {
-        let p = world_dir.join("datapacks").join(n);
-        if p.exists() && !is_valid_datapack(&p) {
-            let _ = std::fs::remove_file(&p);
+        let src = staged.join(n);
+        if !src.is_file() || !is_valid_datapack(&src) {
+            let _ = std::fs::remove_file(&src);
             bad.push(n.clone());
+            continue;
         }
+        std::fs::rename(&src, dest.join(n)).map_err(|e| AppError::Storage(e.to_string()))?;
     }
-    bad
+    Ok(bad)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn staged_move_keeps_existing_good_pack() {
+        let root = std::env::temp_dir().join(format!("viento-stage-{}", crate::profiles::new_id()));
+        let (staged, dest) = (root.join("stage"), root.join("dest"));
+        std::fs::create_dir_all(&staged).unwrap();
+        std::fs::create_dir_all(&dest).unwrap();
+        std::fs::write(dest.join("a.zip"), b"old good").unwrap();
+        std::fs::write(staged.join("a.zip"), b"not a zip").unwrap();
+        let mut zw = zip::ZipWriter::new(std::fs::File::create(staged.join("b.zip")).unwrap());
+        zw.start_file("pack.mcmeta", zip::write::SimpleFileOptions::default()).unwrap();
+        zw.write_all(b"{}").unwrap();
+        zw.finish().unwrap();
+
+        let bad = move_valid_datapacks(&staged, &dest, &["a.zip".into(), "b.zip".into()]).unwrap();
+        assert_eq!(bad, vec!["a.zip".to_string()]);
+        assert_eq!(std::fs::read(dest.join("a.zip")).unwrap(), b"old good");
+        assert!(dest.join("b.zip").exists() && !staged.join("b.zip").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn backup_and_validate() {
@@ -97,6 +135,11 @@ mod tests {
         assert!(z.by_name("level.dat").is_ok());
         assert!(z.by_name("session.lock").is_err());
 
+        // A failed backup leaves nothing that looks like a backup.
+        let before = std::fs::read_dir(root.join("backups")).unwrap().count();
+        assert!(backup_world(&root, "missing").is_err());
+        assert_eq!(std::fs::read_dir(root.join("backups")).unwrap().count(), before);
+
         // valid pack
         let good = world.join("datapacks").join("good.zip");
         let mut zw = zip::ZipWriter::new(std::fs::File::create(&good).unwrap());
@@ -109,9 +152,10 @@ mod tests {
         zw.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default()).unwrap();
         zw.finish().unwrap();
 
-        let rejected = reject_invalid_datapacks(&world, &["good.zip".into(), "bad.zip".into()]);
+        let out = root.join("dp");
+        let rejected = move_valid_datapacks(&world.join("datapacks"), &out, &["good.zip".into(), "bad.zip".into()]).unwrap();
         assert_eq!(rejected, vec!["bad.zip".to_string()]);
-        assert!(good.exists() && !bad.exists());
+        assert!(out.join("good.zip").exists() && !good.exists() && !bad.exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 }

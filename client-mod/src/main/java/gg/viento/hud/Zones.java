@@ -11,14 +11,14 @@ public final class Zones {
         "Europe/Moscow", "Europe/Kyiv", "Asia/Baku", "Asia/Dubai", "Asia/Kolkata", "Asia/Tokyo", "Asia/Seoul",
         "Australia/Sydney", "America/New_York", "America/Chicago", "America/Los_Angeles", "America/Sao_Paulo", "UTC"
     };
-    private static final DateTimeFormatter F = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter F = DateTimeFormatter.ofPattern("dd.MM");
 
     private Zones() {
     }
 
-    public static String next(String zone) {
+    public static String next(String zone, int dir) {
         for (int i = 0; i < LIST.length; i++) {
-            if (LIST[i].equals(zone)) return LIST[(i + 1) % LIST.length];
+            if (LIST[i].equals(zone)) return LIST[Math.floorMod(i + dir, LIST.length)];
         }
         return "";
     }
@@ -30,14 +30,12 @@ public final class Zones {
         return c;
     }
 
-    /** "14:05" (local) or "Amsterdam 13:05". */
-    public static String now(String zone) {
+    /** "28.12" in that zone. */
+    public static String date(String zone) {
         try {
-            ZoneId id = zone == null || zone.isEmpty() ? ZoneId.systemDefault() : ZoneId.of(zone);
-            String t = ZonedDateTime.now(id).format(F);
-            return zone == null || zone.isEmpty() ? t : city(zone) + " " + t;
+            return ZonedDateTime.now(zone == null || zone.isEmpty() ? ZoneId.systemDefault() : ZoneId.of(zone)).format(F);
         } catch (Exception e) {
-            return "--:--";
+            return "--.--";
         }
     }
 

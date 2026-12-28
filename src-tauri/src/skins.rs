@@ -241,7 +241,7 @@ pub fn backups(root: &Path) -> Vec<Backup> {
 }
 
 pub fn delete_backup(root: &Path, file: &str) -> AppResult<()> {
-    if file.contains(['/', '\\']) || file.contains("..") || !file.ends_with(".png") {
+    if !crate::download::is_plain_name(file) || !file.ends_with(".png") {
         return Err(AppError::Other("invalid file".into()));
     }
     std::fs::remove_file(backup_dir(root).join(file)).map_err(|e| AppError::Storage(e.to_string()))

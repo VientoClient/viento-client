@@ -37,10 +37,29 @@ pub struct IndexFile {
     pub file_size: u64,
 }
 
-/// Rejects absolute paths and "..": pack files may only land inside the profile.
+/// Viento's own state folder inside a profile.
+const STATE_DIR: &str = ".viento";
+
+/// True if the first component of `p` is Viento's state folder (any letter case).
+fn in_state_dir(p: &str) -> bool {
+    matches!(Path::new(p).components().next(), Some(Component::Normal(n)) if n.to_str().is_some_and(|s| s.eq_ignore_ascii_case(STATE_DIR)))
+}
+
+/// Pack files may not touch Viento's state folder.
 fn safe_rel(p: &str) -> Option<PathBuf> {
+    let rel = plain_rel(p)?;
+    if in_state_dir(p) {
+        None
+    } else {
+        Some(rel)
+    }
+}
+
+/// Rejects absolute paths and "..": pack files may only land inside the profile.
+pub(crate) fn plain_rel(p: &str) -> Option<PathBuf> {
     let path = Path::new(p);
-    if path.components().all(|c| matches!(c, Component::Normal(_))) {
+    let plain = |c: Component| matches!(c, Component::Normal(n) if n.to_str().is_some_and(download::is_plain_name));
+    if path.components().next().is_some() && path.components().all(plain) {
         Some(path.to_path_buf())
     } else {
         None
@@ -51,6 +70,7 @@ fn safe_rel(p: &str) -> Option<PathBuf> {
 fn allowed_host(url: &str) -> bool {
     url::Url::parse(url)
         .ok()
+        .filter(|u| u.scheme() == "https")
         .and_then(|u| u.host_str().map(|h| h.to_string()))
         .map(|h| {
             ["cdn.modrinth.com", "github.com", "raw.githubusercontent.com", "gitlab.com"]
@@ -69,14 +89,24 @@ fn loader_of(deps: &HashMap<String, String>) -> AppResult<(String, Option<String
     Ok(("vanilla".into(), None))
 }
 
+const MAX_ENTRIES: usize = 20000;
+const MAX_INDEX_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_EXTRACT_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+
 /// Creates a new profile from a .mrpack file. Returns the new profile id.
 pub async fn import(app: &AppHandle, http: &Client, data_dir: &Path, pack: &Path, color: &str) -> AppResult<String> {
     let bytes = std::fs::read(pack).map_err(|e| AppError::Storage(e.to_string()))?;
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| AppError::Other(format!("not a valid .mrpack: {e}")))?;
+    if zip.len() > MAX_ENTRIES {
+        return Err(AppError::Other(format!("pack has too many files (limit {MAX_ENTRIES})")));
+    }
     let index: Index = {
         let mut f = zip.by_name("modrinth.index.json").map_err(|_| AppError::Other("modrinth.index.json missing".into()))?;
         let mut s = String::new();
-        f.read_to_string(&mut s).map_err(|e| AppError::Other(e.to_string()))?;
+        (&mut f).take(MAX_INDEX_BYTES + 1).read_to_string(&mut s).map_err(|e| AppError::Other(e.to_string()))?;
+        if s.len() as u64 > MAX_INDEX_BYTES {
+            return Err(AppError::Other("modrinth.index.json is too large".into()));
+        }
         serde_json::from_str(&s).map_err(|e| AppError::Other(format!("bad modrinth.index.json: {e}")))?
     };
     if index.game != "minecraft" {
@@ -93,6 +123,7 @@ pub async fn import(app: &AppHandle, http: &Client, data_dir: &Path, pack: &Path
         loader_version,
         ram_mb: None,
         color: color.into(),
+        icon: None,
     })?;
     let dir = store.dir(&profile.id);
 
@@ -114,6 +145,7 @@ pub async fn import(app: &AppHandle, http: &Client, data_dir: &Path, pack: &Path
         download::run(app, http, "modpack", jobs).await?;
 
         // 2) overrides/ then client-overrides/ (client wins).
+        let mut total: u64 = 0;
         for prefix in ["overrides/", "client-overrides/"] {
             for i in 0..zip.len() {
                 let mut e = zip.by_index(i).map_err(|e| AppError::Other(e.to_string()))?;
@@ -122,13 +154,21 @@ pub async fn import(app: &AppHandle, http: &Client, data_dir: &Path, pack: &Path
                 if rest.is_empty() || e.is_dir() {
                     continue;
                 }
+                if in_state_dir(rest) {
+                    continue;
+                }
                 let rel = safe_rel(rest).ok_or_else(|| AppError::Other(format!("unsafe path in pack: {name}")))?;
                 let out = dir.join(rel);
                 if let Some(p) = out.parent() {
                     std::fs::create_dir_all(p).map_err(|e| AppError::Storage(e.to_string()))?;
                 }
                 let mut w = std::fs::File::create(&out).map_err(|e| AppError::Storage(e.to_string()))?;
-                std::io::copy(&mut e, &mut w).map_err(|e| AppError::Storage(e.to_string()))?;
+                let room = MAX_EXTRACT_BYTES - total;
+                let n = std::io::copy(&mut (&mut e).take(room + 1), &mut w).map_err(|e| AppError::Storage(e.to_string()))?;
+                total += n;
+                if total > MAX_EXTRACT_BYTES {
+                    return Err(AppError::Other("pack is too large when extracted (limit 4 GiB)".into()));
+                }
             }
         }
         Ok(())
@@ -247,6 +287,9 @@ pub async fn export(
         if let Ok(rd) = std::fs::read_dir(dir) {
             for e in rd.filter_map(Result::ok) {
                 let p = e.path();
+                if download::is_link(&p) {
+                    continue;
+                }
                 if p.is_dir() {
                     walk(base, &p, out);
                 } else if let Ok(rel) = p.strip_prefix(base) {
@@ -300,11 +343,44 @@ mod tests {
     use super::*;
 
     #[test]
+    fn plain_rel_and_safe_rel() {
+        assert!(plain_rel("mods/a.jar").is_some());
+        assert!(plain_rel(".viento/state.json").is_some());
+        assert!(plain_rel("../x").is_none());
+        assert!(plain_rel("").is_none());
+        assert!(safe_rel(".viento/state.json").is_none());
+        assert!(safe_rel(".VIENTO/x").is_none());
+        assert!(safe_rel(".Viento").is_none());
+        assert!(safe_rel("config/.viento/x").is_some());
+        assert!(safe_rel(".viento2/x").is_some());
+        assert!(in_state_dir(".viento/a"));
+        assert!(!in_state_dir("mods/a.jar"));
+    }
+
+    #[test]
+    fn https_only_hosts() {
+        assert!(!allowed_host("http://cdn.modrinth.com/data/x/y.jar"));
+        assert!(!allowed_host("ftp://github.com/x.jar"));
+        assert!(!allowed_host("https://evilgithub.com/x.jar"));
+        assert!(allowed_host("https://objects.github.com/x.jar"));
+    }
+
+    #[test]
     fn path_and_host_checks() {
         assert!(safe_rel("mods/a.jar").is_some());
         assert!(safe_rel("../evil.jar").is_none());
         assert!(safe_rel("C:/Windows/x.dll").is_none());
         assert!(safe_rel("/etc/passwd").is_none());
+        assert!(safe_rel("config/sub folder/a.b.toml").is_some());
+        for bad in ["", "mods/a.jar:hidden", "mods/NUL", "mods/con.txt", "mods/COM1.jar", "mods/a.jar.", "mods/a.jar ", "mods\\..\\..\\x.jar", "C:x.jar"] {
+            assert!(safe_rel(bad).is_none(), "{bad:?}");
+        }
+        for good in ["sodium-fabric-0.9.0+mc26.3.jar", "Ünlü paket [1.21] (v2).zip", "common.jar", "com10.jar", ".hidden"] {
+            assert!(download::is_plain_name(good), "{good:?}");
+        }
+        for bad in ["../a.jar", "..", ".", "a/b.jar", "a\\b.jar", "C:\\x.jar", "aux", "lpt9.zip"] {
+            assert!(download::plain_name(bad).is_err(), "{bad:?}");
+        }
         assert!(allowed_host("https://cdn.modrinth.com/data/x/y.jar"));
         assert!(allowed_host("https://github.com/a/b/releases/download/x.jar"));
         assert!(!allowed_host("https://evil.example.com/x.jar"));

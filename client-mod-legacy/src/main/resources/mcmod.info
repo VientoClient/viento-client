@@ -1,0 +1,8 @@
+[{
+  "modid": "vientohud",
+  "name": "Viento HUD",
+  "description": "HUD overlay of Viento Client. License: MIT.",
+  "version": "${version}",
+  "mcversion": "${mc}",
+  "authorList": ["Yokedicibler"]
+}]

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { ArrowRightLeft, FilePlus2, FolderOpen, Loader2, Package, Pencil, Play, Plus, Power, Stethoscope, Trash2, X } from "lucide-react";
+import { ArrowRightLeft, FilePlus2, FolderOpen, Loader2, Package, Pencil, Play, Plus, Power, Search, Stethoscope, Trash2, X } from "lucide-react";
+import { ProfileIcon } from "./ProfileIcon";
 import { TransferMods } from "./TransferMods";
 import { CrashAssistant } from "./CrashAssistant";
 import { useCallback, useEffect, useState } from "react";
@@ -88,24 +89,29 @@ export function ProfileDetail({
       await invoke("add_local_files", { profileId: profile.id, kind: "mod", paths: Array.isArray(picked) ? picked : [picked], world: null });
     });
 
-  const mods = (items ?? []).filter((i) => i.kind === "mod");
-  const packs = (items ?? []).filter((i) => i.kind !== "mod");
+  const [query, setQuery] = useState("");
+  const q = (items?.length ?? 0) > 8 ? query.trim().toLowerCase() : "";
+  const found = (items ?? []).filter((i) => !q || `${i.title ?? ""} ${i.file_name}`.toLowerCase().includes(q));
+  const mods = found.filter((i) => i.kind === "mod");
+  const packs = found.filter((i) => i.kind !== "mod");
+  const modCount = (items ?? []).filter((i) => i.kind === "mod").length;
   const modded = profile.loader !== "vanilla";
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-6" onClick={onClose}>
-      <div className="w-full max-w-3xl max-h-full rounded-2xl bg-panel border border-line flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <div className="h-16 shrink-0" style={{ background: `linear-gradient(135deg, ${profile.color}66, transparent)` }} />
+      <div className="w-full max-w-3xl max-h-full rounded-2xl bg-panel border border-line flex flex-col overflow-hidden"
+        style={{ backgroundImage: `linear-gradient(170deg, ${profile.color}3a, transparent 170px)` }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="h-14 shrink-0" />
         <div className="px-5 -mt-8 pb-4 border-b border-line">
           <div className="flex items-end gap-3">
-            <div className="w-14 h-14 rounded-xl grid place-items-center text-xl font-bold border border-line bg-panel-2" style={{ color: profile.color }}>
-              {profile.name[0]?.toUpperCase()}
-            </div>
+            <ProfileIcon name={profile.name} color={profile.color} icon={profile.icon} size={56} />
             <div className="flex-1 min-w-0 pb-1">
               <h2 className="text-lg font-bold truncate">{profile.name}</h2>
               <p className="text-xs text-muted">
                 {profile.mc_version} · {loaderLabel[profile.loader]}
-                {profile.loader_version ? ` ${profile.loader_version}` : ""} · {mods.length} {tr.profiles.mods}
+                {profile.loader_version ? ` ${profile.loader_version}` : ""} · {modCount} {tr.profiles.mods}
               </p>
             </div>
             <button onClick={onClose} className="h-9 w-9 rounded-lg text-muted hover:text-text hover:bg-panel-2 grid place-items-center mb-1">
@@ -166,7 +172,18 @@ export function ProfileDetail({
             </div>
           )}
           {items === null && <Loader2 size={18} className="animate-spin text-muted" />}
-          {items !== null && mods.length === 0 && (
+          {(items?.length ?? 0) > 8 && (
+            <label className="h-9 px-3 rounded-lg bg-panel-2 border border-line flex items-center gap-2 focus-within:border-accent/60">
+              <Search size={14} className="text-muted" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={tr.profileDetail.filter}
+                className="flex-1 bg-transparent outline-none text-sm"
+              />
+            </label>
+          )}
+          {items !== null && !q && mods.length === 0 && (
             <p className="text-sm text-muted">{modded ? tr.profileDetail.noMods : tr.profileDetail.vanilla}</p>
           )}
           {mods.map((i) => (

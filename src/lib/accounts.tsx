@@ -17,6 +17,8 @@ export interface AppErrorPayload {
 interface AccountsCtx {
   accounts: Account[];
   active: Account | null;
+  /** False until the saved accounts are read. */
+  loaded: boolean;
   busy: boolean;
   step: string | null;
   error: AppErrorPayload | null;
@@ -40,13 +42,14 @@ function toError(e: unknown): AppErrorPayload {
 
 export function AccountsProvider({ children }: { children: ReactNode }) {
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [loaded, setLoaded] = useState(() => !isTauri());
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<AppErrorPayload | null>(null);
 
   useEffect(() => {
     if (!isTauri()) return; // plain browser preview: no backend
-    invoke<Account[]>("list_accounts").then(setAccounts).catch(() => setAccounts([]));
+    invoke<Account[]>("list_accounts").then(setAccounts).catch(() => setAccounts([])).finally(() => setLoaded(true));
     const un = listen<string>("auth-progress", (e) => setStep(e.payload));
     return () => {
       un.then((f) => f()).catch(() => {});
@@ -69,6 +72,7 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
   const value: AccountsCtx = {
     accounts,
     active: accounts.find((a) => a.active) ?? null,
+    loaded,
     busy,
     step,
     error,

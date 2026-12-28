@@ -25,6 +25,11 @@ public final class MenuStyle {
         return (PANEL_ALPHA[look] << 24) | TINTS[tint];
     }
 
+    /** For screens full of small controls: tinted, but readable over any world. */
+    static int solid() {
+        return 0xE8000000 | TINTS[tint];
+    }
+
     static int side() {
         return look == 1 ? 0x30000000 : 0x60000000 | (TINTS[tint] & 0xFFFFFF) / 2;
     }

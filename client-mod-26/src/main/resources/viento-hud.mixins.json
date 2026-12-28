@@ -1,7 +1,0 @@
-{
-  "required": true,
-  "package": "gg.viento.hud.mixin",
-  "compatibilityLevel": "JAVA_25",
-  "client": ["GameRendererMixin", "CameraMixin", "MouseMixin", "SimpleOptionAccessor", "ChatHudMixin", "MinecraftMixin"],
-  "injectors": { "defaultRequire": 1 }
-}

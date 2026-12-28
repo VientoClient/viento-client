@@ -40,7 +40,27 @@ pub fn ours(dir: &Path) -> BTreeMap<String, Vec<String>> {
 }
 
 fn load(dir: &Path) -> BTreeMap<String, Vec<String>> {
-    std::fs::read_to_string(record_path(dir)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    let mut rec: BTreeMap<String, Vec<String>> =
+        std::fs::read_to_string(record_path(dir)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    // File names are joined to the mods folder: keep plain names only.
+    for files in rec.values_mut() {
+        files.retain(|f| crate::download::is_plain_name(f));
+    }
+    rec
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn record_keeps_plain_names_only() {
+        let dir = std::env::temp_dir().join(format!("viento-extras-{}", crate::profiles::new_id()));
+        std::fs::create_dir_all(dir.join(".viento")).unwrap();
+        std::fs::write(record_path(&dir), r#"{"emotes":["../../x.dll","a.jar","C:\\b.jar"]}"#).unwrap();
+        assert_eq!(ours(&dir)["emotes"], vec!["a.jar".to_string()]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 fn save(dir: &Path, rec: &BTreeMap<String, Vec<String>>) -> AppResult<()> {

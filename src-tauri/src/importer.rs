@@ -578,6 +578,9 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for e in std::fs::read_dir(from)? {
         let e = e?;
+        if crate::download::is_link(&e.path()) {
+            continue;
+        }
         let t = to.join(e.file_name());
         if e.file_type()?.is_dir() {
             copy_dir(&e.path(), &t)?;
@@ -599,6 +602,7 @@ pub fn import(data_dir: &Path, f: &Found, loader: &str, loader_version: Option<S
         loader_version,
         ram_mb: f.ram_mb.filter(|m| (1024..=32768).contains(m)),
         color: "#7c8cff".into(),
+        icon: None,
     })?;
     let dest = store.dir(&p.id);
     let r: std::io::Result<()> = (|| {

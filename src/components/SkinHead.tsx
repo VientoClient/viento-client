@@ -14,7 +14,8 @@ export function SkinHead({ url, size = 40, name }: { url: string | null; size?: 
   }
   const scale = size / 8;
   const layer = (x: number) => ({
-    backgroundImage: `url(${url})`,
+    // Mojang returns http:// texture links; the CSP only allows https.
+    backgroundImage: `url(${url.replace(/^http:/, "https:")})`,
     backgroundSize: `${64 * scale}px auto`,
     backgroundPosition: `-${x * scale}px -${8 * scale}px`,
     imageRendering: "pixelated" as const,

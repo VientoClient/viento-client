@@ -1,9 +1,8 @@
 package gg.viento.hud;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import gg.viento.hud.compat.Mc;
+import net.minecraft.client.Minecraft;
+import net.minecraft.ChatFormatting;
 
 /** Shared state of the stopwatch and the countdown timer (keys, chat commands and HUD read it). */
 public final class Timers {
@@ -107,26 +106,34 @@ public final class Timers {
     }
 
     /** Called every client tick: rings when the countdown reaches zero. */
-    public static void tick(MinecraftClient mc) {
+    public static void tick(Minecraft mc) {
         if (timerEnd != 0 && System.currentTimeMillis() >= timerEnd) {
             timerEnd = 0;
             ringUntil = System.currentTimeMillis() + 6000;
             if (mc.player != null) {
-                mc.player.playSound(SoundEvents.BLOCK_NOTE_BLOCK_BELL.value(), 1f, 1f);
-                mc.inGameHud.getChatHud().addMessage(Text.literal("[Viento] ").formatted(Formatting.AQUA)
-                        .append(Text.translatable("viento-hud.timer.done", format(timerSeconds * 1000L)).formatted(Formatting.WHITE)));
+                mc.player.playSound(Mc.bell(), 1f, 1f);
+                Mc.chat(mc, Mc.lit("[Viento] ").withStyle(ChatFormatting.AQUA)
+                        .append(Mc.tr("viento-hud.timer.done", format(timerSeconds * 1000L)).withStyle(ChatFormatting.WHITE)));
             }
         }
         if (ringing() && mc.player != null && (ringUntil - System.currentTimeMillis()) % 1000 < 50) {
-            mc.player.playSound(SoundEvents.BLOCK_NOTE_BLOCK_BELL.value(), 0.6f, 1.4f);
+            mc.player.playSound(Mc.bell(), 0.6f, 1.4f);
         }
     }
 
     public static String format(long ms) {
         long s = (ms + 999) / 1000;
-        if (s >= 3600) return String.format("%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60);
-        return String.format("%02d:%02d", s / 60, s % 60);
+        if (s < 600) return "0" + clock(s);
+        return clock(s);
     }
+
+    /** "1:05" or "1:02:05". */
+    static String clock(long s) {
+        if (s >= 3600) return String.format("%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60);
+        return String.format("%d:%02d", s / 60, s % 60);
+    }
+
+    private static final int MAX_SECONDS = 24 * 3600;
 
     /** Parses "5" (minutes), "90s", "5m", "1h30m", "2:30" into seconds ("d" = dakika = minutes); -1 when invalid. */
     public static int parseDuration(String in) {
@@ -135,22 +142,26 @@ public final class Timers {
             if (s.contains(":")) {
                 String[] p = s.split(":");
                 int total = 0;
-                for (String part : p) total = total * 60 + Integer.parseInt(part);
-                return total > 0 ? total : -1;
+                for (String part : p) {
+                    int n = Integer.parseInt(part);
+                    if (n < 0 || n > MAX_SECONDS) return -1;
+                    total = Math.min(total, MAX_SECONDS) * 60 + n;
+                }
+                return total > 0 ? Math.min(total, MAX_SECONDS) : -1;
             }
             int total = 0;
             int num = -1;
             for (char c : s.toCharArray()) {
                 if (Character.isDigit(c)) {
-                    num = (num < 0 ? 0 : num * 10) + (c - '0');
+                    num = Math.min((num < 0 ? 0 : num * 10) + (c - '0'), MAX_SECONDS);
                 } else if (num >= 0 && (c == 'h' || c == 's' || c == 'm' || c == 'd')) {
-                    total += num * (c == 'h' ? 3600 : c == 'm' || c == 'd' ? 60 : 1);
+                    total = Math.min(total + num * (c == 'h' ? 3600 : c == 'm' || c == 'd' ? 60 : 1), MAX_SECONDS);
                     num = -1;
                 } else {
                     return -1;
                 }
             }
-            if (num >= 0) total += num * 60; // bare number = minutes
+            if (num >= 0) total = Math.min(total + num * 60, MAX_SECONDS); // bare number = minutes
             return total > 0 ? total : -1;
         } catch (NumberFormatException e) {
             return -1;

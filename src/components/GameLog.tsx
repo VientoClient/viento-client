@@ -4,37 +4,40 @@ import { useEffect, useRef, useState } from "react";
 import { tr } from "../i18n/tr";
 import { isTauri } from "../lib/accounts";
 import { useGame } from "../lib/game";
-import { useProfiles } from "../lib/profiles";
 import { CrashAssistant, type Analysis } from "./CrashAssistant";
+
+/** Start time of the crash the assistant already opened for: it opens by itself once per crash. */
+let shownFor = 0;
 
 /** Collapsible live game log, plus a crash card when the game exits with an error. */
 export function GameLog() {
   const game = useGame();
-  const { selected } = useProfiles();
   const [open, setOpen] = useState(false);
   const [crash, setCrash] = useState<Analysis | null>(null);
   const [assistant, setAssistant] = useState(false);
-  const startedAt = useRef<number>(0);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (game.phase === "launching") {
-      startedAt.current = Math.floor(Date.now() / 1000);
-      setCrash(null);
-    }
+    if (game.phase === "launching") setCrash(null);
   }, [game.phase]);
 
   useEffect(() => {
-    if (game.lastExit === null || game.lastExit === 0 || !selected || !isTauri()) return;
-    invoke<Analysis>("analyze_crash", { profileId: selected.id, since: startedAt.current, exitCode: game.lastExit, file: null })
+    if (game.lastExit === null || game.lastExit === 0 || !game.profileId || !isTauri()) return;
+    let current = true;
+    invoke<Analysis>("analyze_crash", { profileId: game.profileId, since: game.startedAt, exitCode: game.lastExit, file: null })
       .then((a) => {
+        if (!current) return;
         setCrash(a);
         // Open the assistant right away when it recognised something.
-        if (a.problems.length > 0) setAssistant(true);
+        if (a.problems.length > 0 && shownFor !== game.startedAt) setAssistant(true);
+        shownFor = game.startedAt;
       })
-      .catch(() => setCrash(null));
+      .catch(() => current && setCrash(null));
     setOpen(true);
-  }, [game.lastExit, selected]);
+    return () => {
+      current = false;
+    };
+  }, [game.lastExit, game.profileId, game.startedAt]);
 
   useEffect(() => {
     if (open && box.current) box.current.scrollTop = box.current.scrollHeight;
@@ -58,8 +61,8 @@ export function GameLog() {
           </button>
         </div>
       )}
-      {assistant && selected && (
-        <CrashAssistant profileId={selected.id} since={startedAt.current} exitCode={game.lastExit} onClose={() => setAssistant(false)} />
+      {assistant && game.profileId && (
+        <CrashAssistant profileId={game.profileId} since={game.startedAt} exitCode={game.lastExit} onClose={() => setAssistant(false)} />
       )}
       {game.log.length > 0 && (
         <div className="rounded-xl border border-line bg-panel/80 backdrop-blur">

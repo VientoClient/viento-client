@@ -12,6 +12,8 @@ export interface Profile {
   loader_version: string | null;
   ram_mb: number | null;
   color: string;
+  /** Picture in ProfileIcon, null = first letter. */
+  icon: string | null;
   created_at: number;
   last_played: number | null;
   mod_count: number;
@@ -25,6 +27,8 @@ export interface ProfileInput {
   loader_version: string | null;
   ram_mb: number | null;
   color: string;
+  /** Picture in ProfileIcon, null = first letter. */
+  icon: string | null;
 }
 
 export const loaderLabel: Record<Loader, string> = {
@@ -134,7 +138,20 @@ export function useProfiles() {
   return c;
 }
 
-export function formatDate(secs: number | null): string | null {
+/** "3 saat önce" / "3 hours ago"; older than a month: the date. */
+export function timeAgo(secs: number | null): string | null {
   if (!secs) return null;
-  return new Date(secs * 1000).toLocaleDateString("tr-TR");
+  let lang = "tr";
+  try {
+    lang = localStorage.getItem("viento.lang") === "en" ? "en" : "tr";
+  } catch {
+    /* ignore */
+  }
+  const min = Math.max(0, Date.now() / 1000 - secs) / 60;
+  const f = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
+  if (min < 1) return f.format(0, "second");
+  if (min < 60) return f.format(-Math.floor(min), "minute");
+  if (min < 60 * 24) return f.format(-Math.floor(min / 60), "hour");
+  if (min < 60 * 24 * 30) return f.format(-Math.floor(min / 60 / 24), "day");
+  return new Date(secs * 1000).toLocaleDateString(lang === "en" ? "en-GB" : "tr-TR");
 }

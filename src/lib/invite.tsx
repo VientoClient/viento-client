@@ -1,7 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { KeyRound, Loader2, LogIn, UserPlus } from "lucide-react";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { KeyRound, Loader2, LogIn, MessageCircle, UserPlus } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { Logo } from "../components/TitleBar";
+import { Onboarding } from "../components/Onboarding";
+import { DISCORD_INVITE } from "../config";
 import { tr } from "../i18n/tr";
 import { isTauri, useAccounts } from "./accounts";
 
@@ -61,7 +63,7 @@ export function InviteGate({ children }: { children: ReactNode }) {
       return false;
     }
   });
-  const { accounts } = useAccounts();
+  const { accounts, loaded } = useAccounts();
 
   useEffect(() => {
     if (!isTauri()) {
@@ -102,8 +104,12 @@ export function InviteGate({ children }: { children: ReactNode }) {
     }
     setSkipped(true);
   };
+  // Signed in once: removing the account later must not bring the first-start screen back.
+  useEffect(() => {
+    if (status?.active && accounts.length > 0 && !skipped) finishWelcome();
+  }, [status?.active, accounts.length, skipped]);
 
-  if (!status || vAccount === undefined) {
+  if (!status || vAccount === undefined || !loaded) {
     return (
       <div className="h-full grid place-items-center">
         <Loader2 className="animate-spin text-muted" />
@@ -138,14 +144,11 @@ function InviteScreen() {
   };
 
   return (
-    <div className="h-full grid place-items-center p-6 bg-[#0a0e13]">
-      <div className="w-full max-w-md rounded-2xl bg-panel border border-line p-7 space-y-5">
-        <div className="flex items-center gap-3">
-          <Logo />
-          <div>
-            <h1 className="text-xl font-bold">{t.title}</h1>
-            <p className="text-xs text-muted">{t.subtitle}</p>
-          </div>
+    <Onboarding step={0}>
+      <div className="space-y-5">
+        <div>
+          <h2 className="text-xl font-bold">{t.step2}</h2>
+          <p className="text-xs text-muted mt-1">{t.subtitle}</p>
         </div>
         {status?.reason && (
           <p className="text-xs text-warn rounded-lg border border-warn/40 bg-warn/10 p-2">
@@ -154,7 +157,6 @@ function InviteScreen() {
         )}
 
         <div className="space-y-2">
-          <div className="text-xs font-semibold text-muted">{t.step2}</div>
           <textarea
             value={code}
             onChange={(e) => setCode(e.target.value)}
@@ -166,22 +168,28 @@ function InviteScreen() {
             }}
             autoFocus
             placeholder="VNT-..."
+            aria-label={t.step2}
             rows={3}
-            className="w-full rounded-lg bg-panel-2 border border-line p-2 text-xs font-mono outline-none focus:border-accent resize-none"
+            className="w-full rounded-lg bg-panel-2 border border-line p-3 text-xs font-mono outline-none focus:border-accent resize-none"
           />
           <button
             disabled={!code.trim().startsWith("VNT-") || working}
             onClick={submit}
-            className="w-full h-10 rounded-lg bg-accent text-[#04202a] text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
+            className="w-full h-11 rounded-xl bg-accent text-[#04202a] text-sm font-bold flex items-center justify-center gap-2 hover:brightness-110 disabled:opacity-50"
           >
             {working ? <Loader2 size={15} className="animate-spin" /> : <KeyRound size={15} />}
             {t.activate}
           </button>
           {error && <p className="text-xs text-red-300">{error}</p>}
         </div>
-        <p className="text-[11px] text-muted">{t.note}</p>
+        <p className="text-[11px] text-muted leading-relaxed">{t.note}</p>
+        {DISCORD_INVITE && (
+          <button onClick={() => openUrl(DISCORD_INVITE)} className="text-xs text-accent hover:underline flex items-center gap-1.5">
+            <MessageCircle size={13} /> {t.help}
+          </button>
+        )}
       </div>
-    </div>
+    </Onboarding>
   );
 }
 
@@ -236,34 +244,30 @@ function WelcomeScreen({ onDone }: { onDone: () => void }) {
   const { setVAccount, isDev } = useInvite();
   const [showForm, setShowForm] = useState(false);
   return (
-    <div className="h-full grid place-items-center p-6 bg-[#0a0e13] overflow-y-auto">
-      <div className="w-full max-w-2xl space-y-4">
-        <div className="text-center">
-          <h1 className="text-xl font-bold">{t.welcome}</h1>
-          <p className="text-xs text-muted mt-1">{t.welcomeSub}</p>
+    <Onboarding step={1}>
+      <div className="space-y-5">
+        <div>
+          <h2 className="text-xl font-bold">{t.welcome}</h2>
+          <p className="text-xs text-muted mt-1 leading-relaxed">{t.welcomeSub}</p>
         </div>
-        <div className={`grid gap-4 ${isDev ? "md:grid-cols-2" : "max-w-sm mx-auto"}`}>
-          <div className="rounded-2xl bg-panel border border-line p-5 space-y-3 flex flex-col">
-            <div className="font-semibold flex items-center gap-2">
-              <LogIn size={16} className="text-accent" /> {t.msTitle}
+        <div className="space-y-2">
+          <button
+            disabled={busy}
+            onClick={login}
+            className="w-full h-11 rounded-xl bg-accent text-[#04202a] text-sm font-bold flex items-center justify-center gap-2 hover:brightness-110 disabled:opacity-60"
+          >
+            {busy ? <Loader2 size={15} className="animate-spin" /> : <LogIn size={15} />}
+            {busy && step ? ((tr.accounts.steps as Record<string, string>)[step] ?? step) : t.msButton}
+          </button>
+          {error && <p className="text-xs text-red-300 break-words">{(tr.accounts.errors as Record<string, string>)[error.code] ?? error.detail}</p>}
+          <p className="text-[11px] text-muted leading-relaxed">{t.msDesc}</p>
+        </div>
+        {isDev && (
+          <div className="pt-4 border-t border-line space-y-2">
+            <div className="text-sm font-semibold flex items-center gap-2">
+              <UserPlus size={15} className="text-accent" /> {t.vTitle}
             </div>
-            <p className="text-xs text-muted flex-1">{t.msDesc}</p>
-            <button
-              disabled={busy}
-              onClick={login}
-              className="w-full h-9 rounded-lg bg-accent text-[#04202a] text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
-            >
-              {busy ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
-              {busy && step ? step : t.msButton}
-            </button>
-            {error && <p className="text-[11px] text-red-300">{error.detail}</p>}
-          </div>
-          {isDev && (
-          <div className="rounded-2xl bg-panel border border-line p-5 space-y-3">
-            <div className="font-semibold flex items-center gap-2">
-              <UserPlus size={16} className="text-accent" /> {t.vTitle}
-            </div>
-            <p className="text-xs text-muted">{t.vDesc}</p>
+            <p className="text-[11px] text-muted leading-relaxed">{t.vDesc}</p>
             {showForm ? (
               <VientoAccountForm onSaved={(a) => setVAccount(a)} />
             ) : (
@@ -275,15 +279,12 @@ function WelcomeScreen({ onDone }: { onDone: () => void }) {
               </button>
             )}
           </div>
-          )}
-        </div>
-        <div className="text-center">
-          <button onClick={onDone} className="text-xs text-muted hover:text-text underline">
-            {t.skip}
-          </button>
-        </div>
+        )}
+        <button onClick={onDone} className="w-full text-center text-xs text-muted hover:text-text">
+          {t.skip}
+        </button>
       </div>
-    </div>
+    </Onboarding>
   );
 }
 

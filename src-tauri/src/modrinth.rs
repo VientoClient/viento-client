@@ -125,6 +125,20 @@ fn compatible_loaders(loader: &str) -> Vec<&'static str> {
     }
 }
 
+/// Ids and slugs that go into URL paths. Old slugs may hold ! @ $ ( ) ` . + " ', so this only
+/// rejects what could change the path or query.
+pub fn check_id(id: &str) -> AppResult<()> {
+    let bad = id.is_empty()
+        || id.len() > 128
+        || id == "."
+        || id == ".."
+        || id.chars().any(|c| c.is_whitespace() || c.is_control() || matches!(c, '/' | '\\' | '?' | '#' | '%'));
+    if bad {
+        return Err(AppError::Other("invalid Modrinth id".into()));
+    }
+    Ok(())
+}
+
 fn check(r: reqwest::Response) -> AppResult<reqwest::Response> {
     if r.status().as_u16() == 429 {
         return Err(AppError::Network("Modrinth rate limit reached, try again in a minute".into()));
@@ -178,6 +192,7 @@ pub async fn search_modpacks(http: &Client, query: &str, index: &str, offset: u3
 
 /// Versions of a project usable in this profile, newest first.
 pub async fn compatible_versions(http: &Client, project: &str, kind: &str, mc: &str, loader: &str) -> AppResult<Vec<Version>> {
+    check_id(project)?;
     // Bridged profile: a native build for the host loader always wins over a bridged one.
     if kind == "mod" {
         if let Some((host, _)) = loader.split_once('+') {
@@ -201,6 +216,7 @@ pub async fn compatible_versions(http: &Client, project: &str, kind: &str, mc: &
 }
 
 async fn get_version(http: &Client, id: &str) -> AppResult<Version> {
+    check_id(id)?;
     let r = http.get(format!("{API}/version/{id}")).send().await?;
     Ok(check(r)?.json().await?)
 }
@@ -213,13 +229,13 @@ fn primary_file(v: &Version) -> AppResult<&VFile> {
         .ok_or_else(|| AppError::Other(format!("version {} has no files", v.id)))
 }
 
-fn job_for(file: &VFile, dir: &Path) -> Job {
-    Job {
+fn job_for(file: &VFile, dir: &Path) -> AppResult<Job> {
+    Ok(Job {
         url: file.url.clone(),
-        path: dir.join(&file.filename),
+        path: dir.join(download::plain_name(&file.filename)?),
         sha1: file.hashes.get("sha1").cloned(),
         size: Some(file.size),
-    }
+    })
 }
 
 // ------------------------------------------------------------ install
@@ -272,7 +288,7 @@ pub async fn install(
         };
         let file = primary_file(&v)?;
         let dir = profile_dir.join(folder_for(kind));
-        jobs.push(job_for(file, &dir));
+        jobs.push(job_for(file, &dir)?);
         names.push(file.filename.clone());
         if kind == "mod" {
             for d in v.dependencies.iter().filter(|d| d.dependency_type == "required") {
@@ -425,7 +441,7 @@ pub async fn list_installed(
 
 /// Only plain file names inside the profile's content folders are accepted.
 pub fn resolve_file(profile_dir: &Path, kind: &str, file_name: &str) -> AppResult<PathBuf> {
-    if file_name.contains(['/', '\\']) || file_name.contains("..") {
+    if !crate::download::is_plain_name(file_name) {
         return Err(AppError::Other("invalid file name".into()));
     }
     let p = profile_dir.join(folder_for(kind)).join(file_name);
@@ -470,7 +486,7 @@ pub async fn update_file(
     let v = get_version(http, new_version_id).await?;
     let f = primary_file(&v)?.clone();
     let dir = profile_dir.join(folder_for(kind));
-    download::run(app, http, "mods", vec![job_for(&f, &dir)]).await?;
+    download::run(app, http, "mods", vec![job_for(&f, &dir)?]).await?;
     if old.file_name().map(|n| n.to_string_lossy() != f.filename).unwrap_or(true) {
         std::fs::remove_file(&old).map_err(|e| AppError::Storage(e.to_string()))?;
     }
@@ -752,4 +768,20 @@ pub async fn transfer_preview(
         _ => 2,
     });
     Ok(out)
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_for_url_paths() {
+        for ok in ["P7dR8mSH", "fabric-api", "my_mod", "old!slug@$(x)`.+\"'", "a.b", &"a".repeat(128)] {
+            assert!(check_id(ok).is_ok(), "{ok:?}");
+        }
+        for bad in ["", ".", "..", "a/b", "a\\b", "a?b", "a#b", "a%2fb", "a b", "a\tb", "a\nb", "a\u{0}b", &"a".repeat(129)] {
+            assert!(check_id(bad).is_err(), "{bad:?}");
+        }
+    }
 }

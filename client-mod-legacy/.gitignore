@@ -1,0 +1,8 @@
+.gradle/
+.gradle-home/
+.tmp/
+.game/
+run/
+build/
+versions/*/build/
+versions/*/.gradle/

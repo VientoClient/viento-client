@@ -18,6 +18,9 @@ pub struct Profile {
     /// Per-profile RAM override (MB). None = global setting.
     pub ram_mb: Option<u32>,
     pub color: String,
+    /// Name of a picture in ProfileIcon.tsx; None = first letter of the name.
+    #[serde(default)]
+    pub icon: Option<String>,
     pub created_at: u64,
     pub last_played: Option<u64>,
 }
@@ -31,6 +34,8 @@ pub struct ProfileInput {
     pub loader_version: Option<String>,
     pub ram_mb: Option<u32>,
     pub color: String,
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -53,19 +58,24 @@ pub struct ProfileStore {
     pub path: PathBuf,
     pub instances: PathBuf,
     pub list: Vec<Profile>,
+    /// Set when profiles.json exists but could not be read: saving would lose every profile.
+    unreadable: Option<String>,
 }
 
 impl ProfileStore {
     pub fn open(data_dir: &Path) -> ProfileStore {
         let path = data_dir.join("profiles.json");
-        let list = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
-        ProfileStore { path, instances: data_dir.join("instances"), list }
+        let (list, unreadable) = match crate::settings::read_json(&path) {
+            Ok(list) => (list, None),
+            Err(e) => (vec![], Some(e.to_string())),
+        };
+        ProfileStore { path, instances: data_dir.join("instances"), list, unreadable }
     }
 
     pub fn save(&self) -> AppResult<()> {
+        if let Some(e) = &self.unreadable {
+            return Err(AppError::Storage(format!("the profile list could not be read: {e}")));
+        }
         if let Some(d) = self.path.parent() {
             std::fs::create_dir_all(d).map_err(|e| AppError::Storage(e.to_string()))?;
         }
@@ -120,6 +130,7 @@ impl ProfileStore {
             loader_version: input.loader_version,
             ram_mb: input.ram_mb,
             color: input.color,
+            icon: input.icon,
             created_at: now(),
             last_played: None,
         };
@@ -138,12 +149,16 @@ impl ProfileStore {
         p.loader_version = input.loader_version;
         p.ram_mb = input.ram_mb;
         p.color = input.color;
+        p.icon = input.icon;
         let out = p.clone();
         self.save()?;
         Ok(out)
     }
 
     pub fn delete(&mut self, id: &str, delete_files: bool) -> AppResult<()> {
+        // Only a listed profile with a plain folder name: "" or ".." would remove much more.
+        self.get(id)?;
+        crate::download::plain_name(id)?;
         self.list.retain(|p| p.id != id);
         self.save()?;
         if delete_files {
@@ -194,7 +209,32 @@ fn validate(i: &ProfileInput) -> AppResult<()> {
     if i.mc_version.trim().is_empty() {
         return Err(AppError::Other("missing game version".into()));
     }
+    check_version_text(&i.mc_version, true, "game version")?;
+    if let Some(v) = i.loader_version.as_deref().filter(|v| !v.is_empty()) {
+        check_loader_version(v)?;
+    }
     Ok(())
+}
+
+/// 1-64 chars of letters, digits and . _ + - (mc versions: also single inner spaces, as in
+/// "1.14 Pre-Release 5"). These end up in URLs and file names.
+fn check_version_text(v: &str, spaces: bool, what: &str) -> AppResult<()> {
+    let ok = (1..=64).contains(&v.len())
+        && !v.contains("..")
+        && v.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-') || (spaces && c == ' '))
+        && !v.starts_with(' ')
+        && !v.ends_with(' ')
+        && !v.contains("  ");
+    if ok {
+        Ok(())
+    } else {
+        Err(AppError::Other(format!("invalid {what}")))
+    }
+}
+
+/// Loader versions also come from stored profiles and packs, so installers check them again.
+pub(crate) fn check_loader_version(v: &str) -> AppResult<()> {
+    check_version_text(v, false, "loader version")
 }
 
 #[cfg(test)]
@@ -209,7 +249,32 @@ mod tests {
             loader_version: None,
             ram_mb: None,
             color: "#3ec5e8".into(),
+            icon: None,
         }
+    }
+
+    #[test]
+    fn version_texts() {
+        let mut i = input("V");
+        for ok in ["1.21.4", "1.14 Pre-Release 5", "26.3", "24w14a", "1.21.4-rc1"] {
+            i.mc_version = ok.into();
+            assert!(validate(&i).is_ok(), "{ok:?}");
+        }
+        for bad in ["1.21/../x", "1..2", " 1.21", "1.21 ", "1.  21", "1.21?x", "a\\b", "", "%2e", &"1".repeat(65)] {
+            i.mc_version = bad.into();
+            assert!(validate(&i).is_err(), "{bad:?}");
+        }
+        i.mc_version = "1.21.4".into();
+        for ok in ["0.16.9", "21.4.161", "1.21.4-54.1.0", ""] {
+            i.loader_version = Some(ok.into());
+            assert!(validate(&i).is_ok(), "{ok:?}");
+        }
+        for bad in ["1 2", "../x", "a/b", "1..2", "x?y", &"1".repeat(65)] {
+            i.loader_version = Some(bad.into());
+            assert!(validate(&i).is_err(), "{bad:?}");
+            assert!(check_loader_version(bad).is_err(), "{bad:?}");
+        }
+        assert!(check_loader_version("0.16.9").is_ok());
     }
 
     #[test]
@@ -232,6 +297,21 @@ mod tests {
         assert_eq!(ProfileStore::open(&root).list.len(), 1);
 
         assert!(s.create(input("  ")).is_err(), "empty name rejected");
+        for bad in ["", ".", "..", "missing", r"C:\Windows"] {
+            assert!(s.delete(bad, true).is_err(), "{bad:?} rejected");
+        }
+        assert!(s.dir(&b.id).join("mods").join("x.jar").exists(), "other profiles untouched");
+
+        // A damaged list is kept aside instead of being overwritten.
+        std::fs::write(&s.path, b"[{\"id\": \"half").unwrap();
+        ProfileStore::open(&root).create(input("New")).unwrap();
+        let kept = std::fs::read_dir(&root).unwrap().filter_map(Result::ok).find(|e| e.file_name().to_string_lossy().starts_with("profiles.json.damaged-"));
+        assert_eq!(std::fs::read(kept.expect("damaged copy").path()).unwrap(), b"[{\"id\": \"half");
+
+        // An unreadable list (here: a folder in its place) must never be saved over.
+        std::fs::remove_file(&s.path).unwrap();
+        std::fs::create_dir(&s.path).unwrap();
+        assert!(ProfileStore::open(&root).create(input("Lost")).is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
 }
@@ -244,6 +324,9 @@ fn copy_dir(from: &Path, to: &Path) -> AppResult<()> {
     for entry in std::fs::read_dir(from).map_err(|e| AppError::Storage(e.to_string()))? {
         let entry = entry.map_err(|e| AppError::Storage(e.to_string()))?;
         let target = to.join(entry.file_name());
+        if crate::download::is_link(&entry.path()) {
+            continue; // never follow links out of the profile
+        }
         if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
             copy_dir(&entry.path(), &target)?;
         } else {

@@ -18,7 +18,13 @@ import { SkinsPage } from "./pages/Skins";
 import { GalleryPage } from "./pages/Gallery";
 
 export default function App() {
-  const [page, setPage] = useState<Page>("home");
+  const [page, setPageState] = useState<Page>("home");
+  /** Profile whose page opens together with the Profiles page (the Mods button on Home). */
+  const [detail, setDetail] = useState<string | null>(null);
+  const setPage = (p: Page, profile: string | null = null) => {
+    setDetail(profile);
+    setPageState(p);
+  };
 
   return (
     <AccountsProvider>
@@ -31,10 +37,10 @@ export default function App() {
           <div className="h-full flex flex-col">
             <UpdateBanner />
             <div className="flex-1 flex min-h-0">
-              <Sidebar page={page} onChange={setPage} />
+              <Sidebar page={page} onChange={(p) => setPage(p)} />
               <main className="flex-1 min-w-0 overflow-y-auto">
-                {page === "home" && <HomePage onAccounts={() => setPage("accounts")} />}
-                {page === "profiles" && <ProfilesPage onPlay={() => setPage("home")} onBrowseMods={() => setPage("mods")} />}
+                {page === "home" && <HomePage onAccounts={() => setPage("accounts")} onProfiles={(id) => setPage("profiles", id)} />}
+                {page === "profiles" && <ProfilesPage openId={detail} onPlay={() => setPage("home")} onBrowseMods={() => setPage("mods")} />}
                 {page === "mods" && <ModsPage />}
                 {page === "servers" && <ServersPage onPlay={() => setPage("home")} />}
                 {page === "worlds" && <WorldsPage />}

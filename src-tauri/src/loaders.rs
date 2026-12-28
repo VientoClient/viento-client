@@ -61,7 +61,7 @@ fn meta_base(loader: &str) -> AppResult<&'static str> {
 pub async fn list_versions(http: &Client, loader: &str, mc: &str) -> AppResult<Vec<LoaderVersion>> {
     let url = format!("{}/versions/loader/{mc}", meta_base(loader)?);
     let entries: Vec<MetaEntry> = http.get(url).send().await?.error_for_status()?.json().await?;
-    Ok(entries
+    let mut list: Vec<LoaderVersion> = entries
         .into_iter()
         .map(|e| {
             let stable = e
@@ -70,7 +70,30 @@ pub async fn list_versions(http: &Client, loader: &str, mc: &str) -> AppResult<V
                 .unwrap_or_else(|| !(e.loader.version.contains("beta") || e.loader.version.contains("pre")));
             LoaderVersion { version: e.loader.version, stable }
         })
-        .collect())
+        .collect();
+    if loader == "quilt" {
+        newest_first(&mut list); // Quilt's server answers in no particular order
+    }
+    Ok(list)
+}
+
+/// "0.31.0-beta.9" -> [0, 31, 0, 0, 9]; a release sorts above its own betas.
+fn version_key(v: &str) -> Vec<u32> {
+    let (main, pre) = v.split_once('-').map_or((v, None), |(m, p)| (m, Some(p)));
+    let mut key: Vec<u32> = main.split('.').map(|p| p.parse().unwrap_or(0)).collect();
+    key.resize(3, 0);
+    match pre {
+        None => key.push(1),
+        Some(p) => {
+            key.push(0);
+            key.push(p.rsplit('.').next().and_then(|n| n.parse().ok()).unwrap_or(0));
+        }
+    }
+    key
+}
+
+fn newest_first(list: &mut [LoaderVersion]) {
+    list.sort_by_cached_key(|v| std::cmp::Reverse(version_key(&v.version)));
 }
 
 pub async fn latest_stable(http: &Client, loader: &str, mc: &str) -> AppResult<String> {
@@ -105,6 +128,7 @@ pub async fn apply(
     loader_version: &str,
     mut inst: Installed,
 ) -> AppResult<Installed> {
+    crate::profiles::check_loader_version(loader_version)?;
     let mc = inst.version.id.clone();
     let url = format!("{}/versions/loader/{mc}/{loader_version}/profile/json", meta_base(loader)?);
 
@@ -150,4 +174,21 @@ pub async fn apply(
 
     download::emit(app, "done", 1, 1);
     Ok(inst)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quilt_versions_are_sorted_newest_first() {
+        let mut list: Vec<LoaderVersion> = ["0.20.0-beta.9", "0.24.0", "0.31.0-beta.9", "0.31.0-beta.10", "0.30.2", "0.30.2-beta.1", "0.9.1"]
+            .iter()
+            .map(|v| LoaderVersion { version: v.to_string(), stable: !v.contains("beta") })
+            .collect();
+        newest_first(&mut list);
+        let order: Vec<&str> = list.iter().map(|v| v.version.as_str()).collect();
+        assert_eq!(order, ["0.31.0-beta.10", "0.31.0-beta.9", "0.30.2", "0.30.2-beta.1", "0.24.0", "0.20.0-beta.9", "0.9.1"]);
+        assert_eq!(list.iter().find(|v| v.stable).unwrap().version, "0.30.2");
+    }
 }

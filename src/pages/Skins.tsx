@@ -183,7 +183,7 @@ export function SkinsPage() {
                 }
                 return loadImage(d);
               })
-              .catch(() => loadImage(active.url).catch(() => {}));
+              .catch(() => loadImage(active.url.replace(/^http:/, "https:")).catch(() => {}));
           }
         })
         .catch((e) => setMsg({ ok: false, text: errText(e) }));

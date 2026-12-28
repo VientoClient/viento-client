@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { tr } from "../i18n/tr";
+import { ProfileIcon, profileIcons } from "./ProfileIcon";
 import { isTauri } from "../lib/accounts";
 import { loaderLabel, profileColors, type Loader, type Profile, type ProfileInput } from "../lib/profiles";
 
@@ -36,6 +37,17 @@ export function ProfileDialog({
   const [version, setVersion] = useState(initial?.mc_version ?? "");
   const [loader, setLoader] = useState<Loader>(initial?.loader ?? "fabric");
   const [color, setColor] = useState(initial?.color ?? profileColors[0]);
+  const [icon, setIcon] = useState<string | null>(initial?.icon ?? null);
+  const [hud, setHud] = useState<boolean | null>(null);
+  useEffect(() => {
+    setHud(null);
+    if (!isTauri() || !version) return;
+    let current = true;
+    invoke<boolean>("hud_supported", { mc: version, loader }).then((v) => current && setHud(v)).catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [version, loader]);
   const [ramOverride, setRamOverride] = useState(initial?.ram_mb != null);
   const [ram, setRam] = useState(initial?.ram_mb ?? 4096);
   const [snapshots, setSnapshots] = useState(false);
@@ -51,12 +63,17 @@ export function ProfileDialog({
     setLoaderVersions(null);
     setLoaderError(false);
     if (!isTauri() || loader === "vanilla" || !version) return;
+    let current = true;
     invoke<LoaderVersion[]>("list_loader_versions", { loader, mc: version })
       .then((v) => {
+        if (!current) return;
         setLoaderVersions(v);
         if (loaderVersion && !v.some((x) => x.version === loaderVersion)) setLoaderVersion("");
       })
-      .catch(() => setLoaderError(true));
+      .catch(() => current && setLoaderError(true));
+    return () => {
+      current = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loader, version]);
 
@@ -73,14 +90,30 @@ export function ProfileDialog({
 
   useEffect(() => {
     if (!isTauri()) return;
+    let current = true;
     invoke<McVersion[]>("list_versions", { includeSnapshots: snapshots })
       .then((v) => {
+        if (!current) return;
         setVersions(v);
         if (!version && v.length) setVersion(v[0].id);
       })
-      .catch(() => setError(tr.profiles.versionsFailed));
+      .catch(() => current && setError(tr.profiles.versionsFailed));
+    return () => {
+      current = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshots]);
+
+  // Capture phase: the profile page below also listens for Escape and must not close instead.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopImmediatePropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
 
   const submit = async () => {
     if (!name.trim()) return setError(tr.profiles.nameRequired);
@@ -94,6 +127,7 @@ export function ProfileDialog({
         loader_version: loader === "vanilla" ? null : loaderVersion || null,
         ram_mb: ramOverride ? ram : null,
         color,
+        icon,
       });
       onClose();
     } catch (e) {
@@ -104,19 +138,22 @@ export function ProfileDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 grid place-items-center p-6" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-6" onMouseDown={onClose}>
       <div
-        className="w-full max-w-lg rounded-2xl bg-panel border border-line shadow-2xl"
+        className="w-full max-w-lg max-h-full flex flex-col rounded-2xl bg-panel border border-line shadow-2xl"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-6 pt-5">
-          <h2 className="text-lg font-bold">{initial ? tr.profiles.edit : tr.profiles.create}</h2>
+        <div className="flex items-center justify-between px-6 pt-5 pb-1">
+          <div className="flex items-center gap-3">
+            <ProfileIcon name={name || "V"} color={color} icon={icon} size={40} />
+            <h2 className="text-lg font-bold">{initial ? tr.profiles.edit : tr.profiles.create}</h2>
+          </div>
           <button onClick={onClose} className="text-muted hover:text-text">
             <X size={18} />
           </button>
         </div>
 
-        <div className="p-6 space-y-5">
+        <div className="p-6 space-y-5 overflow-y-auto">
           <Field label={tr.profiles.name}>
             <input
               autoFocus
@@ -174,6 +211,9 @@ export function ProfileDialog({
           {modsAllowed && loader === "vanilla" && (
             <p className="-mt-3 text-[11px] text-muted">{tr.profiles.vanillaNote}</p>
           )}
+          {hud !== null && loader !== "vanilla" && (
+            <p className={`-mt-3 text-[11px] ${hud ? "text-good" : "text-muted"}`}>{hud ? tr.profiles.hudYes : tr.profiles.hudNo}</p>
+          )}
           {!modsAllowed && (
             <p className="-mt-3 text-[11px] text-muted">{forgeOnly ? tr.profiles.forgeOnly : tr.profiles.vanillaOnly}</p>
           )}
@@ -201,7 +241,7 @@ export function ProfileDialog({
             </Field>
           )}
 
-          <Field label={tr.profiles.color}>
+          <Field label={tr.profiles.look}>
             <div className="flex gap-2">
               {profileColors.map((c) => (
                 <button
@@ -209,7 +249,21 @@ export function ProfileDialog({
                   onClick={() => setColor(c)}
                   className={`w-7 h-7 rounded-full border-2 ${color === c ? "border-text" : "border-transparent"}`}
                   style={{ background: c }}
+                  aria-label={c}
                 />
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-1.5 mt-3">
+              {[null, ...Object.keys(profileIcons)].map((k) => (
+                <button
+                  key={k ?? "letter"}
+                  aria-label={k ?? tr.profiles.name}
+                  aria-pressed={icon === k}
+                  onClick={() => setIcon(k)}
+                  className={`rounded-[12px] p-0.5 border ${icon === k ? "border-text" : "border-transparent opacity-70 hover:opacity-100"}`}
+                >
+                  <ProfileIcon name={name || "V"} color={color} icon={k} size={34} />
+                </button>
               ))}
             </div>
           </Field>
@@ -235,7 +289,7 @@ export function ProfileDialog({
           {error && <p className="text-xs text-red-300">{error}</p>}
         </div>
 
-        <div className="flex justify-end gap-2 px-6 pb-5">
+        <div className="flex justify-end gap-2 px-6 py-4 border-t border-line">
           <button onClick={onClose} className="h-10 px-4 rounded-lg text-sm text-muted hover:text-text">
             {tr.common.cancel}
           </button>

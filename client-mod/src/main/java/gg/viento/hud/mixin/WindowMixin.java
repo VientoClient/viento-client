@@ -1,7 +1,8 @@
 package gg.viento.hud.mixin;
 
-import gg.viento.hud.Config;
-import net.minecraft.client.util.Window;
+//? if <26 {
+/*import gg.viento.hud.Config;
+import com.mojang.blaze3d.platform.Window;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWVidMode;
 import org.spongepowered.asm.mixin.Mixin;
@@ -11,12 +12,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-/**
- * Borderless fullscreen: F11 makes a borderless window the size of the monitor instead of an exclusive
- * fullscreen window. An exclusive fullscreen window minimizes itself when focus moves elsewhere
- * (for example a click on a second screen, Spacedesk, an overlay); a borderless one stays on screen.
- * Opt out with {"_window": {"exclusive": true}} in config/viento-hud.json.
- */
+// Borderless fullscreen: F11 makes a borderless window the size of the monitor instead of an exclusive
+// fullscreen window. An exclusive fullscreen window minimizes itself when focus moves elsewhere
+// (for example a click on a second screen, Spacedesk, an overlay); a borderless one stays on screen.
+// Opt out with {"_window": {"exclusive": true}} in config/viento-hud.json.
 @Mixin(Window.class)
 public abstract class WindowMixin {
     @Shadow private int x;
@@ -26,20 +25,22 @@ public abstract class WindowMixin {
 
     @Unique private boolean viento$borderless;
 
-    /** Never create the window in exclusive fullscreen; updateWindowRegion() makes it borderless right after. */
-    @ModifyArg(method = "<init>", at = @At(value = "INVOKE", target = "Lorg/lwjgl/glfw/GLFW;glfwCreateWindow(IILjava/lang/CharSequence;JJ)J"), index = 3)
+    // Never create the window in exclusive fullscreen; setMode() makes it borderless right after.
+    // Forge and NeoForge can hand over their own loading window instead, then this one does not run.
+    @ModifyArg(method = "<init>", at = @At(value = "INVOKE", target = "Lorg/lwjgl/glfw/GLFW;glfwCreateWindow(IILjava/lang/CharSequence;JJ)J"), index = 3, require = 0)
     private long viento$createWindowed(long monitor) {
+        if (Boolean.getBoolean("viento.selftest")) GLFW.glfwWindowHint(GLFW.GLFW_VISIBLE, GLFW.GLFW_FALSE);
         return Config.exclusiveFullscreen() ? monitor : 0L;
     }
 
-    /** While borderless, report "on a monitor" so the windowed size is not overwritten with the fullscreen one. */
-    @Redirect(method = "updateWindowRegion", at = @At(value = "INVOKE", target = "Lorg/lwjgl/glfw/GLFW;glfwGetWindowMonitor(J)J"))
+    // While borderless, report "on a monitor" so the windowed size is not overwritten with the fullscreen one.
+    @Redirect(method = "setMode", at = @At(value = "INVOKE", target = "Lorg/lwjgl/glfw/GLFW;glfwGetWindowMonitor(J)J"))
     private long viento$monitor(long window) {
         long m = GLFW.glfwGetWindowMonitor(window);
         return m == 0L && viento$borderless ? 1L : m;
     }
 
-    @Redirect(method = "updateWindowRegion", at = @At(value = "INVOKE", target = "Lorg/lwjgl/glfw/GLFW;glfwSetWindowMonitor(JJIIIII)V", ordinal = 0))
+    @Redirect(method = "setMode", at = @At(value = "INVOKE", target = "Lorg/lwjgl/glfw/GLFW;glfwSetWindowMonitor(JJIIIII)V", ordinal = 0))
     private void viento$fullscreen(long window, long monitor, int px, int py, int w, int h, int refresh) {
         if (Config.exclusiveFullscreen()) {
             viento$borderless = false;
@@ -62,7 +63,7 @@ public abstract class WindowMixin {
         this.height = mh;
     }
 
-    @Redirect(method = "updateWindowRegion", at = @At(value = "INVOKE", target = "Lorg/lwjgl/glfw/GLFW;glfwSetWindowMonitor(JJIIIII)V", ordinal = 1))
+    @Redirect(method = "setMode", at = @At(value = "INVOKE", target = "Lorg/lwjgl/glfw/GLFW;glfwSetWindowMonitor(JJIIIII)V", ordinal = 1))
     private void viento$windowed(long window, long monitor, int px, int py, int w, int h, int refresh) {
         if (viento$borderless) {
             viento$borderless = false;
@@ -71,3 +72,4 @@ public abstract class WindowMixin {
         GLFW.glfwSetWindowMonitor(window, monitor, px, py, w, h, refresh);
     }
 }
+*///?}

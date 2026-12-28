@@ -9,6 +9,7 @@
 // Reverting restores an option only if it still has the value Viento set, so later
 // changes the player made in-game are kept.
 
+use crate::download;
 use crate::error::{AppError, AppResult};
 use crate::modrinth;
 use reqwest::Client;
@@ -51,10 +52,14 @@ pub fn ours(profile_dir: &Path) -> BTreeMap<String, String> {
 }
 
 fn load_state(profile_dir: &Path) -> PerfState {
-    std::fs::read_to_string(state_path(profile_dir))
+    let mut st: PerfState = std::fs::read_to_string(state_path(profile_dir))
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    // File names are joined to the mods folder later: drop anything that is not a plain name.
+    st.mods.retain(|n| download::is_plain_name(n));
+    st.by_slug.retain(|_, n| download::is_plain_name(n));
+    st
 }
 
 fn save_state(profile_dir: &Path, s: &PerfState) -> AppResult<()> {
@@ -137,6 +142,9 @@ pub fn managed_options(profile_dir: &Path) -> BTreeMap<String, String> {
 // ------------------------------------------------------------ apply
 
 fn remove_file_variants(mods_dir: &Path, name: &str) -> AppResult<()> {
+    if !download::is_plain_name(name) {
+        return Ok(());
+    }
     for n in [name.to_string(), format!("{name}.disabled")] {
         let p = mods_dir.join(&n);
         if p.is_file() {
@@ -251,6 +259,26 @@ pub async fn apply(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bad_state_names_are_ignored() {
+        let dir = std::env::temp_dir().join(format!("viento-perfname-{}", crate::profiles::new_id()));
+        let mods = dir.join("mods");
+        std::fs::create_dir_all(&mods).unwrap();
+        std::fs::write(dir.join("victim.txt"), "x").unwrap();
+        std::fs::write(mods.join("ok.jar"), "x").unwrap();
+        remove_file_variants(&mods, "..\\victim.txt").unwrap();
+        remove_file_variants(&mods, "../victim.txt").unwrap();
+        assert!(dir.join("victim.txt").is_file());
+        remove_file_variants(&mods, "ok.jar").unwrap();
+        assert!(!mods.join("ok.jar").exists());
+        std::fs::create_dir_all(dir.join(".viento")).unwrap();
+        std::fs::write(state_path(&dir), r#"{"mods":["../x","a.jar"],"by_slug":{"s":"..\\y.jar","t":"t.jar"}}"#).unwrap();
+        let st = load_state(&dir);
+        assert_eq!(st.mods, vec!["a.jar".to_string()]);
+        assert_eq!(ours(&dir).len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn options_roundtrip_keeps_player_changes() {

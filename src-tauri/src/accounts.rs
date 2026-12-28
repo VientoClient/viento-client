@@ -15,7 +15,7 @@ pub struct StoredAccount {
     pub refresh_token_enc: String,
 }
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Store {
     pub active: Option<String>,
     pub accounts: Vec<StoredAccount>,
@@ -81,13 +81,11 @@ impl Store {
 }
 
 pub fn load(path: &PathBuf) -> Store {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+    crate::settings::read_json(path).unwrap_or_default()
 }
 
 pub fn save(path: &PathBuf, store: &Store) -> AppResult<()> {
+    crate::settings::check_writable(path)?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| AppError::Storage(e.to_string()))?;
     }

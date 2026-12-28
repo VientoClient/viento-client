@@ -290,6 +290,13 @@ mod tests {
     }
 }
 
+/// Only https downloads from the CurseForge CDN are accepted.
+fn cdn_url(u: &str) -> bool {
+    reqwest::Url::parse(u)
+        .map(|u| u.scheme() == "https" && u.host_str().is_some_and(|h| h == "forgecdn.net" || h.ends_with(".forgecdn.net")))
+        .unwrap_or(false)
+}
+
 /// Installs a mod and its required dependencies (relationType 3).
 pub async fn install(
     app: &AppHandle,
@@ -316,12 +323,13 @@ pub async fn install(
             .into_iter()
             .next()
             .ok_or_else(|| AppError::Other(format!("{} has no file for {mc} / {loader}", m.name)))?;
+        crate::download::plain_name(&file.file_name)?;
         if dir.join(&file.file_name).exists() {
             continue;
         }
         let allowed = m.allow_mod_distribution != Some(false);
         match (&file.download_url, allowed) {
-            (Some(url), true) => {
+            (Some(url), true) if cdn_url(url) => {
                 jobs.push(Job {
                     url: url.clone(),
                     path: dir.join(&file.file_name),
@@ -340,7 +348,9 @@ pub async fn install(
             queue.extend(file.dependencies.iter().filter(|d| d.relation_type == 3).map(|d| d.mod_id));
         }
     }
-    download::run(app, http, "mods", jobs).await?;
+    // The CDN must never see the API key, so downloads use a client without it.
+    let plain = Client::builder().user_agent("viento-client").build().map_err(|e| AppError::Other(e.to_string()))?;
+    download::run(app, &plain, "mods", jobs).await?;
     download::emit(app, "done", 1, 1);
     Ok(result)
 }

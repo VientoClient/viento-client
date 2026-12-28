@@ -100,6 +100,7 @@ pub async fn import(app: &AppHandle, http: &Client, data_dir: &Path, code: &str)
         loader_version: p.lv.clone(),
         ram_mb: None,
         color: "#3ec5e8".into(),
+        icon: None,
     })?;
     let dir = store.dir(&profile.id);
 
@@ -122,7 +123,7 @@ pub async fn import(app: &AppHandle, http: &Client, data_dir: &Path, code: &str)
                     if let Some(f) = v.files.iter().find(|f| f.primary).or_else(|| v.files.first()) {
                         jobs.push(Job {
                             url: f.url.clone(),
-                            path: dir.join(folder).join(&f.filename),
+                            path: dir.join(folder).join(download::plain_name(&f.filename)?),
                             sha1: f.hashes.get("sha1").cloned(),
                             size: Some(f.size),
                         });

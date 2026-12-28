@@ -26,8 +26,8 @@ export default defineConfig(() => ({
         }
       : undefined,
     watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
-      ignored: ["**/src-tauri/**"],
+      // 3. do not watch the Rust code, the HUD mods (their builds touch thousands of files) and caches
+      ignored: ["**/src-tauri/**", "**/client-mod*/**", "**/.toolchain/**", "**/.tmp/**"],
     },
   },
 }));

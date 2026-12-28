@@ -199,7 +199,9 @@ fn synced_path(profile_dir: &Path) -> PathBuf {
 }
 
 fn load_synced(profile_dir: &Path) -> Vec<String> {
-    std::fs::read_to_string(synced_path(profile_dir)).map(|s| parse_list(&s)).unwrap_or_default()
+    let mut names = std::fs::read_to_string(synced_path(profile_dir)).map(|s| parse_list(&s)).unwrap_or_default();
+    names.retain(|n| crate::download::is_plain_name(n)); // joined to folders later
+    names
 }
 
 fn save_synced(profile_dir: &Path, names: &[String]) {
@@ -469,6 +471,15 @@ mod tests {
         assert!(root.join("shared/resourcepacks-removed/X.zip").is_file());
         assert!(tl.join("resourcepacks/X.zip").is_file());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn synced_names_must_be_plain() {
+        let dir = std::env::temp_dir().join(format!("viento-synced-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".viento")).unwrap();
+        std::fs::write(synced_path(&dir), r#"["../../x.zip","ok.zip","a\\b.zip"]"#).unwrap();
+        assert_eq!(load_synced(&dir), vec!["ok.zip".to_string()]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

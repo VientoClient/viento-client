@@ -5,7 +5,7 @@
 use crate::download::{self, Job};
 use crate::error::{AppError, AppResult};
 use crate::loaders::LoaderVersion;
-use crate::mojang::{Arguments, Installed, Layout, Library};
+use crate::mojang::{Arg, Arguments, Installed, Layout, Library};
 use reqwest::Client;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -129,10 +129,32 @@ fn lib_key(name: &str) -> String {
     }
 }
 
+/// The installer writes the version file first and patches the game after it. If Viento or the PC is
+/// closed in between, the version only looks installed: this marker tells the next start to run it again.
+fn unfinished_marker(layout: &Layout, id: &str) -> PathBuf {
+    layout.versions().join(id).join(".installing")
+}
+
+fn is_installed(layout: &Layout, id: &str) -> bool {
+    layout.version_json(id).is_file() && !unfinished_marker(layout, id).exists()
+}
+
+/// A few Forge builds (49.0.x for 1.20.3) write "1.20.3-forge49.0.2", without the second dash:
+/// keep a copy under the usual name, everything else looks there.
+fn adopt_dashless(layout: &Layout, mc: &str, v: &str) -> std::io::Result<()> {
+    let id = version_id("forge", mc, v);
+    let other = layout.version_json(&format!("{mc}-forge{v}"));
+    if !layout.version_json(&id).is_file() && other.is_file() {
+        std::fs::create_dir_all(layout.versions().join(&id))?;
+        std::fs::copy(other, layout.version_json(&id))?;
+    }
+    Ok(())
+}
+
 /// Runs the official installer once (skipped when the version is already installed).
 async fn run_installer(app: &AppHandle, http: &Client, layout: &Layout, java: &Path, loader: &str, mc: &str, v: &str) -> AppResult<()> {
     let id = version_id(loader, mc, v);
-    if layout.version_json(&id).is_file() {
+    if is_installed(layout, &id) {
         return Ok(());
     }
     download::emit(app, "loader", 0, 1);
@@ -147,7 +169,11 @@ async fn run_installer(app: &AppHandle, http: &Client, layout: &Layout, java: &P
         .await?
         .split_whitespace()
         .next()
-        .map(|s| s.to_lowercase());
+        .map(|s| s.to_lowercase())
+        .filter(|s| s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit()));
+    if sha1.is_none() {
+        return Err(AppError::Other(format!("no valid checksum for the {loader} installer")));
+    }
     let tmp = layout.tmp();
     std::fs::create_dir_all(&tmp).map_err(|e| AppError::Storage(e.to_string()))?;
     let jar = tmp.join(format!("{id}-installer.jar"));
@@ -158,6 +184,10 @@ async fn run_installer(app: &AppHandle, http: &Client, layout: &Layout, java: &P
     if !lp.exists() {
         std::fs::write(&lp, "{\"profiles\":{}}").map_err(|e| AppError::Storage(e.to_string()))?;
     }
+    let marker = unfinished_marker(layout, &id);
+    std::fs::create_dir_all(layout.versions().join(&id))
+        .and_then(|_| std::fs::write(&marker, b""))
+        .map_err(|e| AppError::Storage(e.to_string()))?;
     let mut cmd = tokio::process::Command::new(java.with_file_name("java.exe"));
     cmd.arg("-jar")
         .arg(&jar)
@@ -178,6 +208,9 @@ async fn run_installer(app: &AppHandle, http: &Client, layout: &Layout, java: &P
     let out = cmd.output().await.map_err(|e| AppError::Other(format!("cannot run {loader} installer: {e}")))?;
     let _ = std::fs::remove_file(&jar);
     let _ = std::fs::remove_file(tmp.join(format!("{id}-installer.jar.log")));
+    if out.status.success() && loader == "forge" {
+        adopt_dashless(layout, mc, v).map_err(|e| AppError::Storage(e.to_string()))?;
+    }
     if !out.status.success() || !layout.version_json(&id).is_file() {
         let log = String::from_utf8_lossy(&out.stdout);
         let tail: Vec<&str> = log.lines().rev().take(6).collect();
@@ -186,6 +219,7 @@ async fn run_installer(app: &AppHandle, http: &Client, layout: &Layout, java: &P
             tail.into_iter().rev().collect::<Vec<_>>().join(" | ")
         )));
     }
+    std::fs::remove_file(&marker).map_err(|e| AppError::Storage(e.to_string()))?;
     Ok(())
 }
 
@@ -288,6 +322,7 @@ async fn apply_legacy(app: &AppHandle, http: &Client, layout: &Layout, v: &str, 
 
 /// Installs NeoForge/Forge on top of an installed vanilla version and merges the two.
 pub async fn apply(app: &AppHandle, http: &Client, layout: &Layout, loader: &str, v: &str, inst: Installed) -> AppResult<Installed> {
+    crate::profiles::check_loader_version(v)?;
     if loader == "forge" && LEGACY_FORGE.contains(&inst.version.id.as_str()) {
         return apply_legacy(app, http, layout, v, inst).await;
     }
@@ -307,7 +342,8 @@ async fn apply_modern(app: &AppHandle, http: &Client, layout: &Layout, loader: &
     let mut child_libs: Vec<(String, PathBuf)> = vec![];
     for lib in &child.libraries {
         let Some(a) = &lib.downloads.artifact else { continue };
-        let Some(rel) = &a.path else { continue };
+        let Some(rel) = a.path.as_deref() else { continue };
+        let rel = crate::modpack::plain_rel(rel).ok_or_else(|| AppError::Other(format!("unsafe library path: {rel}")))?;
         let path = layout.libraries().join(rel);
         if child_libs.iter().any(|(_, p)| p == &path) {
             continue; // installers sometimes list a library twice
@@ -336,14 +372,58 @@ async fn apply_modern(app: &AppHandle, http: &Client, layout: &Layout, loader: &
         args.jvm.extend(extra.jvm.into_iter());
         args.game.extend(extra.game);
     }
+    if loader == "forge" {
+        set_library_dir(inst.version.arguments.get_or_insert_with(|| Arguments { game: vec![], jvm: vec![] }));
+    }
     inst.launch_id = child.id;
     download::emit(app, "done", 1, 1);
     Ok(inst)
 }
 
+/// Forge 49.0.x looks for "libraries" in the game folder unless it is told where they are (older
+/// versions bring this argument themselves, newer ones find the folder but accept it too).
+fn set_library_dir(args: &mut Arguments) {
+    const KEY: &str = "-DlibraryDirectory=";
+    if !args.jvm.iter().any(|a| matches!(a, Arg::Plain(s) if s.starts_with(KEY))) {
+        args.jvm.insert(0, Arg::Plain(format!("{KEY}${{library_directory}}")));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interrupted_install_is_not_installed() {
+        let layout = Layout { root: std::env::temp_dir().join(format!("viento-forge-{}", crate::profiles::new_id())) };
+        let id = "1.19.4-forge-45.4.0";
+        std::fs::create_dir_all(layout.versions().join(id)).unwrap();
+        assert!(!is_installed(&layout, id));
+        std::fs::write(layout.version_json(id), "{}").unwrap();
+        assert!(is_installed(&layout, id));
+        std::fs::write(unfinished_marker(&layout, id), "").unwrap();
+        assert!(!is_installed(&layout, id));
+        let _ = std::fs::remove_dir_all(&layout.root);
+    }
+
+    #[test]
+    fn dashless_forge_is_found() {
+        let layout = Layout { root: std::env::temp_dir().join(format!("viento-forge-{}", crate::profiles::new_id())) };
+        std::fs::create_dir_all(layout.versions().join("1.20.3-forge49.0.2")).unwrap();
+        std::fs::write(layout.version_json("1.20.3-forge49.0.2"), "{}").unwrap();
+        adopt_dashless(&layout, "1.20.3", "49.0.2").unwrap();
+        assert!(is_installed(&layout, "1.20.3-forge-49.0.2"));
+        let _ = std::fs::remove_dir_all(&layout.root);
+    }
+
+    #[test]
+    fn library_folder_is_told_once() {
+        let mut args = Arguments { game: vec![], jvm: vec![] };
+        set_library_dir(&mut args);
+        set_library_dir(&mut args);
+        assert_eq!(args.jvm.len(), 1);
+        assert!(matches!(&args.jvm[0], Arg::Plain(s) if s == "-DlibraryDirectory=${library_directory}"));
+    }
 
     #[test]
     fn prefixes_and_keys() {

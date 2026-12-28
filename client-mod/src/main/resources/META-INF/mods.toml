@@ -1,0 +1,24 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "MIT"
+clientSideOnly = true
+
+[[mods]]
+modId = "viento_hud"
+version = "${version}"
+displayName = "Viento HUD"
+authors = "Yokedicibler"
+displayURL = "https://github.com/VientoClient/viento-client"
+description = "Lightweight HUD modules and zoom. Part of Viento Client. Not an official Minecraft product."
+displayTest = "IGNORE_ALL_VERSION"
+
+[[mixins]]
+config = "viento-hud.mixins.json"
+
+[[dependencies.viento_hud]]
+modId = "minecraft"
+mandatory = true
+type = "required"
+versionRange = "${mcRange}"
+ordering = "NONE"
+side = "CLIENT"

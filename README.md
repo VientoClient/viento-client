@@ -11,7 +11,7 @@ A free, open-source desktop launcher for **Minecraft: Java Edition**, built with
 - **Profiles:** vanilla, Fabric, Quilt, NeoForge and Forge (plus 1.8.9 Forge for PvP); separate versions, mods, worlds and settings; duplicate, share codes, import from 15 other launchers
 - **Mod browser:** Modrinth search with automatic dependencies, updates, enable/disable; resource packs, shaders, **datapacks** (installed per world, with an automatic world backup first) and **modpacks**; CurseForge support switches on when an API key is configured
 - **Light / Normal performance mode:** Light adds well-known optimization mods and lowers heavy video settings; switching back removes only what Viento added
-- **Viento HUD** (own Fabric mod, 1.21.4): 36 modules (FPS, CPS, keystrokes, coordinates, armor, potion effects, zoom, toggle sprint and more), per-module styles, drag-and-drop editor, server-safe mode on Hypixel
+- **Viento HUD** (own mod for every mod loader: Fabric and Quilt 1.16.2 - 26.4, Forge 1.8.9, 1.12.2 and 1.16.2 - 26.4, NeoForge 1.20.2 - 26.4): 41 modules (FPS, CPS, keystrokes, coordinates, armor, potion effects, zoom, toggle sprint and more), ready-made layouts and share codes, per-module settings and styles, drag-and-drop editor, server-safe mode on Hypixel
 - **Skins:** 3D preview, pixel editor, upload to your official profile, cape picker
 - **Compatibility (experimental):** Fabric mods on NeoForge/Forge via Sinytra Connector, NeoForge/Forge mods on Fabric via Kilt, with automatic world backups
 - **Screenshot gallery** per profile
@@ -21,7 +21,7 @@ A free, open-source desktop launcher for **Minecraft: Java Edition**, built with
 - Automatic Java download (8 / 21 / 25) from Mojang, SHA1-verified parallel downloads, download speed limit, game log and crash report summary
 - Turkish and English interface, 2.7 MB installer
 
-Planned: Discord Rich Presence, Viento HUD for 26.x. See [docs/COMPARISON.md](docs/COMPARISON.md).
+See [docs/COMPARISON.md](docs/COMPARISON.md).
 
 ## How sign-in and data work
 

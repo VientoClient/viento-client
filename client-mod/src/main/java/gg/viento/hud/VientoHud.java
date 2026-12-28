@@ -1,83 +1,72 @@
 package gg.viento.hud;
 
-import gg.viento.hud.screen.EditScreen;
+import gg.viento.hud.compat.BaseScreen;
+import gg.viento.hud.compat.Gfx;
+import gg.viento.hud.compat.Loader;
+import gg.viento.hud.compat.Mc;
 import gg.viento.hud.screen.MenuScreen;
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.util.ActionResult;
-import org.lwjgl.glfw.GLFW;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
-public final class VientoHud implements ClientModInitializer {
-    public static final Logger LOG = LoggerFactory.getLogger("viento-hud");
+/** The mod itself. Loader-specific starts are in "entry"; the game calls in through the mixins. */
+public final class VientoHud {
+    public static final Logger LOG = LogManager.getLogger("viento-hud");
+    private static boolean started;
 
-    private static KeyBinding menuKey;
-    private static KeyBinding zoomKey;
-    private static KeyBinding stopwatchKey;
-    private static KeyBinding stopwatchResetKey;
-    private static KeyBinding timerKey;
+    private VientoHud() {
+    }
 
-    @Override
-    public void onInitializeClient() {
+    public static void init() {
+        if (started) return;
+        started = true;
         Config.loadLauncherMode();
         Config.load();
+        LOG.info("Viento HUD loaded ({} modules, {} mode, {})", Modules.ALL.size(), Modules.lightMode ? "light" : "normal", Loader.name());
+    }
 
-        menuKey = KeyBindingHelper.registerKeyBinding(
-                new KeyBinding("key.viento-hud.menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "category.viento-hud"));
-        zoomKey = KeyBindingHelper.registerKeyBinding(
-                new KeyBinding("key.viento-hud.zoom", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, "category.viento-hud"));
+    /** End of every client tick (MinecraftMixin). */
+    public static void tick(Minecraft mc) {
+        if (!started) return;
+        while (Keys.MENU.consumeClick()) Commands.openMenu = true;
+        if (Commands.openMenu) {
+            Commands.openMenu = false;
+            Mc.setScreen(mc, new MenuScreen(Mc.screen(mc)));
+        }
+        while (Keys.STOPWATCH.consumeClick()) Timers.stopwatchToggle();
+        while (Keys.STOPWATCH_RESET.consumeClick()) Timers.stopwatchReset();
+        while (Keys.TIMER.consumeClick()) Timers.timerToggle();
+        Commands.suggest(mc);
+        Timers.tick(mc);
+        Shots.tick();
+        Modules.updateServer(mc);
+        Modules.ZOOM.update(mc, Modules.ZOOM.active() && Keys.ZOOM.isDown() && Mc.screen(mc) == null);
+        Modules.FULLBRIGHT.sync(mc);
+        Modules.TOGGLE_SNEAK.sync(mc);
+        Modules.TOGGLE_SPRINT.sync(mc);
+        for (HudModule m : Modules.ALL) {
+            if (m.active()) m.tick(mc);
+        }
+        SelfTest.tick(mc);
+    }
 
-        stopwatchKey = KeyBindingHelper.registerKeyBinding(
-                new KeyBinding("key.viento-hud.stopwatch", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, "category.viento-hud"));
-        stopwatchResetKey = KeyBindingHelper.registerKeyBinding(
-                new KeyBinding("key.viento-hud.stopwatch_reset", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, "category.viento-hud"));
-        timerKey = KeyBindingHelper.registerKeyBinding(
-                new KeyBinding("key.viento-hud.timer", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, "category.viento-hud"));
-        Commands.register();
+    /** The player hit something (GameModeMixin). Only read for the Combo / Reach displays. */
+    public static void onAttack(Player player, Entity target) {
+        if (Modules.COMBO.active()) Modules.COMBO.onHit();
+        if (Modules.REACH.active()) Modules.REACH.onHit(player, target);
+    }
 
-        ClientTickEvents.END_CLIENT_TICK.register(mc -> {
-            while (menuKey.wasPressed()) {
-                mc.setScreen(new MenuScreen(mc.currentScreen));
-            }
-            while (stopwatchKey.wasPressed()) Timers.stopwatchToggle();
-            while (stopwatchResetKey.wasPressed()) Timers.stopwatchReset();
-            while (timerKey.wasPressed()) Timers.timerToggle();
-            Timers.tick(mc);
-            Shots.tick();
-            Modules.updateServer(mc);
-            Modules.ZOOM.update(mc, Modules.ZOOM.active() && zoomKey.isPressed() && mc.currentScreen == null);
-            Modules.FULLBRIGHT.sync(mc);
-            Modules.TOGGLE_SNEAK.sync(mc);
-            for (HudModule m : Modules.ALL) {
-                if (m.active()) m.tick(mc);
-            }
-        });
-
-        // Client-side attack hook: only reads the hit for Combo / Reach displays.
-        AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
-            if (world.isClient()) {
-                if (Modules.COMBO.active()) Modules.COMBO.onHit();
-                if (Modules.REACH.active()) Modules.REACH.onHit(player, entity);
-            }
-            return ActionResult.PASS;
-        });
-
-        HudRenderCallback.EVENT.register((ctx, tickCounter) -> {
-            MinecraftClient mc = MinecraftClient.getInstance();
-            if (mc.options.hudHidden || mc.getDebugHud().shouldShowDebugHud() || mc.player == null) return;
-            if (mc.currentScreen instanceof EditScreen) return; // the editor draws them itself
-            for (HudModule m : Modules.ALL) {
-                if (m.active() && m.hasHud()) m.renderScaled(ctx, mc);
-            }
-        });
-
-        LOG.info("Viento HUD loaded ({} modules, {} mode)", Modules.ALL.size(), Modules.lightMode ? "light" : "normal");
+    /** Draws all active HUD modules, after the game's own HUD (GuiMixin, GameRendererMixin). */
+    public static void drawHud(Gfx g) {
+        if (SelfTest.ON) SelfTest.frames++;
+        Minecraft mc = Minecraft.getInstance();
+        // Our own screens draw what they need; anything behind them would only make them hard to read.
+        if (!started || mc.player == null || mc.level == null || Mc.hudHidden(mc) || Mc.screen(mc) instanceof BaseScreen) return;
+        if (Modules.CROSSHAIR.active()) Modules.CROSSHAIR.drawInGame(g, mc);
+        for (HudModule m : Modules.ALL) {
+            if (m.active() && m.hasHud()) m.show(g, mc);
+        }
     }
 }

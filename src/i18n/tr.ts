@@ -13,6 +13,20 @@ const trStrings = {
     settings: "Ayarlar",
   },
   home: {
+    welcomeName: "Tekrar hoş geldin, {name}",
+    signIn: "Microsoft ile giriş yap",
+    signInHint: "Oynamak için oyuna sahip Microsoft hesabın gerekli.",
+    allProfiles: "Tüm profiller",
+    noProfile: "İlk profilini oluştur",
+    noProfileText: "Bir sürüm ve mod yükleyici seç, gerisini Viento indirir.",
+    inGame: "Oyun içinde",
+    keyMenu: "HUD menüsü ve hazır düzenler",
+    keyShift: "Sağ Shift",
+    keyZoom: "Yakınlaştır (tekerlekle ayarla)",
+    keyShot: "Ekran görüntüsü: kopyala veya kaydet",
+    hudOn: "Viento HUD bu profilde açık",
+    hudOff: "Viento HUD Ayarlar'dan kapalı",
+    hudNone: "Viento HUD bu sürüm ve yükleyicide yok",
     welcome: "Tekrar hoş geldin",
     play: "OYNA",
     selectedProfile: "Seçili profil",
@@ -20,6 +34,8 @@ const trStrings = {
     recent: "Son profiller",
     noAccount: "Oynamak için bir Microsoft hesabı ekle",
     downloadOnly: "Sadece indir",
+    folder: "Klasör",
+    more: "Diğer işlemler",
     running: "Oyun açık",
     launching: "Başlatılıyor...",
     installed: "Oyun dosyaları hazır.",
@@ -41,6 +57,20 @@ const trStrings = {
     openCrash: "Çökme raporunu aç",
   },
   profiles: {
+    search: "Profil ara...",
+    sort: "Sırala",
+    sortRecent: "Son oynanan",
+    sortName: "Ada göre",
+    sortVersion: "Sürüme göre",
+    import: "İçe aktar",
+    importPackShort: "Modpack dosyası (.mrpack)",
+    noMatch: "\"{q}\" ile eşleşen profil yok.",
+    pin: "Üste sabitle",
+    unpin: "Sabitlemeyi kaldır",
+    newHint: "Sürümünü ve yükleyicini seç",
+    look: "Simge ve renk",
+    hudYes: "Viento HUD bu sürümde çalışır.",
+    hudNo: "Bu sürüm ve yükleyici için Viento HUD yok.",
     title: "Profiller",
     subtitle: "Her profilin kendi sürümü, modları ve kayıtları vardır.",
     create: "Yeni profil",
@@ -48,6 +78,7 @@ const trStrings = {
     edit: "Profili düzenle",
     duplicate: "Kopyala",
     openFolder: "Klasörü aç",
+    showOnHome: "Ana sayfada seç",
     importPack: "İçe aktar (.mrpack)",
     exportPack: "Dışa aktar (.mrpack)",
     imported: "Modpack yeni bir profil olarak içe aktarıldı.",
@@ -258,7 +289,7 @@ const trStrings = {
     title: "Viento HUD (oyun içi modüller)",
     toggle: "Uyumlu profillere Viento HUD'u ekle",
     hint:
-      "36 modül. Sağ tıkla modül başına renk/boyut/arka plan. Hafif modda da açık: FPS, CPS, koordinatlar, yön, zırh, iksir etkileri, ping, bellek, sunucu adresi, yakınlaştırma (C), sürekli koşu, tam parlaklık, boss barı/skor tablosu gizleme. Sadece Normal modda: tuş göstergesi, kombo sayacı, vuruş mesafesi, hız, saat, gün sayacı, eşya sayacı, ışık seviyesi, açlık/doygunluk, oturum süresi, kaynak paketleri, özel nişangah, sohbet saati. Oyunda Sağ Shift ile menü açılır, HUD sürüklenerek düzenlenir. Fabric/Quilt 1.21.4 ve 26.3. Değişiklik bir sonraki oyun açılışında uygulanır; Kaydet'e basmayı unutma.",
+      "Oyunda Sağ Shift menüyü açar: 41 modül, hazır düzenler, sürükle-bırak editör, modül başına renk ve boyut. Hafif modda ağır modüller kapalı kalır. Fabric ve Quilt'te 1.16.2 - 26.4, Forge'da 1.8.9, 1.12.2 ve 1.16.2 - 26.4, NeoForge'da 1.20.2 - 26.4 sürümlerinde çalışır. Kaydet'e bas; bir sonraki oyun açılışında uygulanır.",
   },
   perf: {
     title: "Performans modu",
@@ -327,6 +358,7 @@ const trStrings = {
     },
   },
   profileDetail: {
+    filter: "Kurulu modlarda ara...",
     autoTitle: "Viento'nun otomatik eklediği modlar",
     autoHint: "Otomatik: Viento kendisi karar verir. Açık: her zaman ekle (modpack olsa da). Kapalı: bu profile hiç ekleme. Değişiklik bir sonraki açılışta uygulanır.",
     autoInstalled: "kurulu",
@@ -507,6 +539,17 @@ const trStrings = {
     empty: "Bu profilde aktarılacak mod veya paket yok.",
   },
   invite: {
+    stepCode: "Davet",
+    stepAccount: "Hesap",
+    stepSpeed: "Hız",
+    pitch: "Oyuna gir, gerisini Viento halletsin.",
+    f1: "Oyun içi HUD",
+    f1b: "FPS, tuşlar, zırh, zoom ve hazır düzenler",
+    f2: "Tek tıkla mod",
+    f2b: "Profil başına mod, shader ve kaynak paketi",
+    f3: "Daha yüksek FPS",
+    f3b: "Bilgisayarına göre seçilen optimizasyon",
+    help: "Kodun yok mu? Discord'dan iste",
     title: "Viento Client",
     subtitle: "Davetle kullanılır. Sana verilen davet kodunu gir.",
     step2: "Davet kodunu yapıştır",
@@ -647,3 +690,6 @@ function pickLanguage(): string {
 
 /** Active UI strings (Turkish by default, English when chosen in Settings). */
 export const tr: Strings = pickLanguage() === "en" ? en : trStrings;
+
+// Letter case follows the page language: with Turkish rules English "install" would get a dotted capital I.
+if (typeof document !== "undefined") document.documentElement.lang = tr === en ? "en" : "tr";

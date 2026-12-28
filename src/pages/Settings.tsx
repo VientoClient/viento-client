@@ -116,7 +116,7 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="p-8 max-w-3xl space-y-6 overflow-y-auto h-full">
+    <div className="p-8 max-w-3xl space-y-6">
       <PageHeader title={tr.settings.title} />
 
       <Section title={tr.invite.section}>

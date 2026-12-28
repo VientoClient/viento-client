@@ -3,6 +3,7 @@ import { Feather, Gauge, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { tr } from "../i18n/tr";
 import { isTauri } from "../lib/accounts";
+import { Onboarding } from "./Onboarding";
 import { SmartOptimization, type ScanResult } from "./SmartOptimization";
 
 export type PerfMode = "light" | "normal";
@@ -13,7 +14,7 @@ export function PerfModeCards({ value, onPick, busy }: { value: PerfMode | null;
     <button
       disabled={busy}
       onClick={() => onPick(mode)}
-      className={`flex-1 text-left rounded-2xl p-5 border transition disabled:opacity-60 ${
+      className={`flex-1 flex flex-col items-start text-left rounded-2xl p-5 border transition disabled:opacity-60 ${
         value === mode ? "border-accent bg-accent/10" : "border-line bg-panel-2 hover:border-muted/50"
       }`}
     >
@@ -35,6 +36,7 @@ export function FirstRunPerf() {
   const [needed, setNeeded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [suggestion, setSuggestion] = useState<PerfMode | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -52,17 +54,21 @@ export function FirstRunPerf() {
 
   const pick = async (m: PerfMode) => {
     setBusy(true);
+    setError(null);
     try {
       await invoke("set_performance_mode", { mode: m });
       setNeeded(false);
+    } catch (e) {
+      setError(String((e as { detail?: string })?.detail ?? e));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 grid place-items-center p-6">
-      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-panel border border-line p-6 space-y-4">
+    <div className="fixed inset-x-0 bottom-0 top-9 z-50 bg-bg">
+      <Onboarding step={2} wide>
+      <div className="space-y-4">
         <h2 className="text-xl font-bold">{tr.perf.firstTitle}</h2>
         <p className="text-sm text-muted">{tr.perf.firstText}</p>
         <h3 className="text-sm font-semibold">{tr.opt.firstScan}</h3>
@@ -70,12 +76,14 @@ export function FirstRunPerf() {
         <h3 className="text-sm font-semibold pt-2">{tr.opt.firstMode}</h3>
         {suggestion && <p className="text-xs text-good">{suggestion === "light" ? tr.opt.suggestLight : tr.opt.suggestNormal}</p>}
         <PerfModeCards value={suggestion} onPick={pick} busy={busy} />
+        {error && <p className="text-xs text-red-300 break-words">{error}</p>}
         {busy && (
           <p className="text-xs text-muted flex items-center gap-2">
             <Loader2 size={14} className="animate-spin" /> {tr.perf.applying}
           </p>
         )}
       </div>
+      </Onboarding>
     </div>
   );
 }

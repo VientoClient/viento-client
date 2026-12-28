@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { isTauri, type AppErrorPayload } from "./accounts";
 import { useProfiles } from "./profiles";
 
@@ -17,6 +17,9 @@ interface GameCtx {
   progress: InstallProgress | null;
   error: AppErrorPayload | null;
   log: string[];
+  /** Profile of the last start or download, and when it started (seconds). */
+  profileId: string | null;
+  startedAt: number;
   lastExit: number | null;
   installedOk: boolean;
   install: (profileId: string) => Promise<void>;
@@ -39,6 +42,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [log, setLog] = useState<string[]>([]);
   const [lastExit, setLastExit] = useState<number | null>(null);
   const [installedOk, setInstalledOk] = useState(false);
+  /** The profile the last start or download was for (the player may look at another one since). */
+  const [profileId, setProfileId] = useState<string | null>(null);
+  const [startedAt, setStartedAt] = useState(0);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -46,6 +52,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       listen<InstallProgress>("install-progress", (e) => setProgress(e.payload)),
       listen<string>("game-log", (e) => setLog((l) => [...l.slice(-999), e.payload])),
       listen<number>("game-exit", (e) => {
+        exited.current = true;
         setLastExit(e.payload);
         setPhase("idle");
       }),
@@ -55,9 +62,18 @@ export function GameProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // React state is one render late: a ref stops a double click from starting twice.
+  const busy = useRef(false);
+  const exited = useRef(false);
+
   const install = async (id: string) => {
+    if (busy.current) return;
+    busy.current = true;
     setError(null);
     setInstalledOk(false);
+    setLog([]);
+    setLastExit(null);
+    setProfileId(id);
     setPhase("installing");
     try {
       await invoke("install_profile", { id });
@@ -65,31 +81,38 @@ export function GameProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       setError(toError(e));
     } finally {
+      busy.current = false;
       setPhase("idle");
       setProgress(null);
     }
   };
 
   const play = async (id: string, server?: string) => {
+    if (busy.current || phase === "running") return;
+    busy.current = true;
+    exited.current = false;
     setError(null);
     setInstalledOk(false);
     setLog([]);
     setLastExit(null);
+    setProfileId(id);
+    setStartedAt(Math.floor(Date.now() / 1000));
     setPhase("launching");
     try {
       await invoke<number>("launch_game", { id, server: server ?? null });
-      setPhase("running");
+      setPhase(exited.current ? "idle" : "running"); // the game can close before this answer arrives
       reload();
     } catch (e) {
       setError(toError(e));
       setPhase("idle");
     } finally {
+      busy.current = false;
       setProgress(null);
     }
   };
 
   return (
-    <Ctx.Provider value={{ phase, progress, error, log, lastExit, installedOk, install, play, clearError: () => setError(null) }}>
+    <Ctx.Provider value={{ phase, profileId, startedAt, progress, error, log, lastExit, installedOk, install, play, clearError: () => setError(null) }}>
       {children}
     </Ctx.Provider>
   );

@@ -97,9 +97,11 @@ async fn list_accounts(state: State<'_, AppState>) -> AppResult<Vec<AccountView>
 }
 
 async fn remember_session(state: &AppState, mc: &auth::McSession, refresh_token: &str) -> AppResult<AccountView> {
-    let mut store = state.store.lock().await;
+    let mut current = state.store.lock().await;
+    let mut store = current.clone(); // memory only changes when the file did
     store.upsert(&mc.uuid, &mc.name, mc.skin_url.clone(), refresh_token)?;
     accounts::save(&state.accounts_path, &store)?;
+    *current = store;
     state.sessions.lock().await.insert(
         mc.uuid.clone(),
         Session {
@@ -107,7 +109,7 @@ async fn remember_session(state: &AppState, mc: &auth::McSession, refresh_token:
             expires_at: Instant::now() + Duration::from_secs(mc.expires_in.saturating_sub(60)),
         },
     );
-    Ok(store.views().into_iter().find(|v| v.uuid == mc.uuid).unwrap())
+    Ok(current.views().into_iter().find(|v| v.uuid == mc.uuid).unwrap())
 }
 
 /// Full interactive sign-in. Adds (or updates) the account and makes it active.
@@ -141,19 +143,23 @@ async fn refresh_account(app: tauri::AppHandle, state: State<'_, AppState>, uuid
 
 #[tauri::command]
 async fn remove_account(state: State<'_, AppState>, uuid: String) -> AppResult<Vec<AccountView>> {
-    let mut store = state.store.lock().await;
+    let mut current = state.store.lock().await;
+    let mut store = current.clone();
     store.remove(&uuid);
     accounts::save(&state.accounts_path, &store)?;
+    *current = store;
     state.sessions.lock().await.remove(&uuid);
-    Ok(store.views())
+    Ok(current.views())
 }
 
 #[tauri::command]
 async fn set_active_account(state: State<'_, AppState>, uuid: String) -> AppResult<Vec<AccountView>> {
-    let mut store = state.store.lock().await;
+    let mut current = state.store.lock().await;
+    let mut store = current.clone();
     store.set_active(&uuid)?;
     accounts::save(&state.accounts_path, &store)?;
-    Ok(store.views())
+    *current = store;
+    Ok(current.views())
 }
 
 // ------------------------------------------------------------ settings
@@ -178,10 +184,12 @@ async fn get_settings(state: State<'_, AppState>) -> AppResult<SettingsView> {
 
 #[tauri::command]
 async fn save_settings(state: State<'_, AppState>, settings: Settings) -> AppResult<SettingsView> {
+    let mut current = state.settings.lock().await;
     settings::save(&state.settings_path, &settings)?;
     download::set_limit_kbps(settings.download_limit_kbps);
     rpc::send(rpc::Msg::Enabled(settings.discord_rpc));
-    *state.settings.lock().await = settings;
+    *current = settings;
+    drop(current);
     Ok(settings_view(&state).await)
 }
 
@@ -256,6 +264,10 @@ struct ImportResult {
 
 #[tauri::command]
 async fn import_found(state: State<'_, AppState>, found: importer::Found) -> AppResult<ImportResult> {
+    let known = tokio::task::spawn_blocking(importer::scan).await.map_err(|e| AppError::Other(e.to_string()))?;
+    if !known.iter().any(|k| k.game_dir == found.game_dir) {
+        return Err(AppError::Other("unknown import source".into()));
+    }
     let list = supported_versions(&state.http).await?;
     let v = list
         .iter()
@@ -323,6 +335,7 @@ async fn list_profiles(state: State<'_, AppState>) -> AppResult<Vec<profiles::Pr
                     loader_version: None,
                     ram_mb: None,
                     color: "#3ddc97".into(),
+                    icon: None,
                 })?;
             }
         }
@@ -516,14 +529,13 @@ async fn add_local_files(state: State<'_, AppState>, profile_id: String, kind: S
             return Err(AppError::Other(format!("{}: not a valid archive", src.display())));
         }
         let name = src.file_name().unwrap().to_string_lossy().into_owned();
+        download::plain_name(&name)?;
+        // Checked before copying: a bad file must not replace a good pack with the same name.
+        if kind == "datapack" && !worlds::is_valid_datapack(&src) {
+            return Err(AppError::Other(format!("not a valid datapack: {name}")));
+        }
         std::fs::copy(&src, target.join(&name)).map_err(|e| AppError::Storage(e.to_string()))?;
         names.push(name);
-    }
-    if kind == "datapack" {
-        let bad = worlds::reject_invalid_datapacks(&base, &names);
-        if !bad.is_empty() {
-            return Err(AppError::Other(format!("not a valid datapack, removed: {}", bad.join(", "))));
-        }
     }
     Ok(names)
 }
@@ -531,7 +543,7 @@ async fn add_local_files(state: State<'_, AppState>, profile_id: String, kind: S
 fn content_base(profile_dir: &std::path::Path, kind: &str, world: Option<&str>) -> AppResult<PathBuf> {
     match (kind, world) {
         ("datapack", Some(w)) | (_, Some(w)) if !w.is_empty() => {
-            if w.contains(['/', '\\']) || w.contains("..") {
+            if !download::is_plain_name(w) {
                 return Err(AppError::Other("invalid world name".into()));
             }
             let d = profile_dir.join("saves").join(w);
@@ -645,14 +657,28 @@ async fn mr_install(
             .await
             .map_err(|e| AppError::Other(e.to_string()))??;
     }
-    let names = modrinth::install(&app, &state.http, &base, &kind, &p.mc_version, &p.loader, &project_id, version_id.as_deref()).await?;
     if kind == "datapack" {
-        let bad = worlds::reject_invalid_datapacks(&base, &names);
-        if !bad.is_empty() {
-            return Err(AppError::Other(format!("not a valid datapack, removed: {}", bad.join(", "))));
+        // Downloaded into a staging folder first: a bad file must not replace a good pack.
+        // Datapacks have no dependencies, so nothing is skipped because of the empty staging folder.
+        let staging = dir.join(".viento").join(format!("datapack-{}", profiles::now()));
+        let res = async {
+            std::fs::create_dir_all(staging.join("datapacks")).map_err(|e| AppError::Storage(e.to_string()))?;
+            let names = modrinth::install(&app, &state.http, &staging, &kind, &p.mc_version, &p.loader, &project_id, version_id.as_deref()).await?;
+            let (from, to) = (staging.join("datapacks"), base.join("datapacks"));
+            let n = names.clone();
+            let bad = tokio::task::spawn_blocking(move || worlds::move_valid_datapacks(&from, &to, &n))
+                .await
+                .map_err(|e| AppError::Other(e.to_string()))??;
+            if !bad.is_empty() {
+                return Err(AppError::Other(format!("not a valid datapack, removed: {}", bad.join(", "))));
+            }
+            Ok(names)
         }
+        .await;
+        let _ = std::fs::remove_dir_all(&staging);
+        return res;
     }
-    Ok(names)
+    modrinth::install(&app, &state.http, &base, &kind, &p.mc_version, &p.loader, &project_id, version_id.as_deref()).await
 }
 
 #[derive(serde::Serialize)]
@@ -809,7 +835,7 @@ async fn analyze_crash(
     let chosen = match file {
         Some(f) => {
             let path = dir.join("crash-reports").join(&f);
-            if f.contains("..") || f.contains(['/', '\\']) || !path.is_file() {
+            if !download::is_plain_name(&f) || !path.is_file() {
                 return Err(AppError::Other("crash report not found".into()));
             }
             Some(path)
@@ -942,6 +968,7 @@ async fn crash_fix(state: State<'_, AppState>, profile_id: String, kind: String,
                     loader_version: p.loader_version.clone(),
                     ram_mb: Some(mb.clamp(1024, 32768)),
                     color: p.color.clone(),
+                    icon: p.icon.clone(),
                 },
             )?;
             Ok(mb.to_string())
@@ -994,14 +1021,47 @@ async fn list_screenshots(app: tauri::AppHandle, state: State<'_, AppState>, pro
     Ok(out)
 }
 
+/// Resolves links on both sides and checks that `path` lies inside `root`.
+/// A missing path is an error. Returns the resolved path; callers keep using the original.
+fn canonical_inside(root: &std::path::Path, path: &std::path::Path) -> AppResult<PathBuf> {
+    let outside = || AppError::Other("path outside the data folder".into());
+    let root = std::fs::canonicalize(root).map_err(|_| outside())?;
+    let real = std::fs::canonicalize(path).map_err(|_| outside())?;
+    if real.starts_with(&root) {
+        Ok(real)
+    } else {
+        Err(outside())
+    }
+}
+
+#[cfg(test)]
+mod path_check_tests {
+    use super::canonical_inside;
+
+    #[test]
+    fn inside_and_outside() {
+        let base = std::env::temp_dir().join(format!("viento-path-{}", crate::profiles::new_id()));
+        let (root, other) = (base.join("root"), base.join("other"));
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(root.join("sub").join("a.png"), b"x").unwrap();
+        std::fs::write(other.join("b.png"), b"x").unwrap();
+        assert!(canonical_inside(&root, &root.join("sub").join("a.png")).is_ok());
+        assert!(canonical_inside(&root, &root.join("sub").join("..").join("..").join("other").join("b.png")).is_err());
+        assert!(canonical_inside(&root, &other.join("b.png")).is_err());
+        assert!(canonical_inside(&root, &root.join("missing.png")).is_err());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
 /// A screenshot path must be a PNG inside some profile's screenshots folder.
 async fn checked_screenshot(state: &AppState, path: &str) -> AppResult<std::path::PathBuf> {
     let root = state.layout().await.root;
     let p = std::path::PathBuf::from(path);
-    let ok = p.starts_with(&root)
-        && !path.contains("..")
-        && p.parent().and_then(|d| d.file_name()).is_some_and(|n| n == "screenshots")
-        && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"));
+    let real = canonical_inside(&root, &p)?;
+    let ok = !path.contains("..")
+        && real.parent().and_then(|d| d.file_name()).is_some_and(|n| n.eq_ignore_ascii_case("screenshots"))
+        && real.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"));
     if !ok {
         return Err(AppError::Other("not a screenshot".into()));
     }
@@ -1026,9 +1086,15 @@ async fn open_path(app: tauri::AppHandle, state: State<'_, AppState>, path: Stri
     use tauri_plugin_opener::OpenerExt;
     // Only paths inside the data folder.
     let root = state.layout().await.root;
-    let p = std::path::PathBuf::from(&path);
-    if !p.starts_with(&root) || path.contains("..") {
+    if path.contains("..") {
         return Err(AppError::Other("path outside the data folder".into()));
+    }
+    canonical_inside(&root, std::path::Path::new(&path))?;
+    if std::path::Path::new(&path).is_file() {
+        let ext = std::path::Path::new(&path).extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase());
+        if !matches!(ext.as_deref(), Some("txt" | "log" | "png" | "json" | "zip" | "md")) {
+            return Err(AppError::Other("this file type cannot be opened".into()));
+        }
     }
     app.opener().open_path(path, None::<&str>).map_err(|e| AppError::Other(e.to_string()))
 }
@@ -1057,8 +1123,44 @@ async fn import_mrpack(app: tauri::AppHandle, state: State<'_, AppState>, path: 
 
 #[tauri::command]
 async fn export_mrpack(state: State<'_, AppState>, profile_id: String, dest: String) -> AppResult<()> {
+    if !dest.to_ascii_lowercase().ends_with(".mrpack") {
+        return Err(AppError::Other("expected a .mrpack file".into()));
+    }
+    if !local_file(std::path::Path::new(&dest)) {
+        return Err(AppError::Other("expected a local file path".into()));
+    }
     let (p, dir) = profile_and_dir(&state, &profile_id).await?;
     modpack::export(&state.http, &dir, &p.name, &p.mc_version, &p.loader, p.loader_version.as_deref(), std::path::Path::new(&dest)).await
+}
+
+/// True for an absolute path on a local drive made only of plain names (no UNC, no `..`).
+fn local_file(p: &std::path::Path) -> bool {
+    use std::path::{Component, Prefix};
+    let mut c = p.components();
+    match c.next() {
+        Some(Component::Prefix(pf)) if matches!(pf.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)) => {}
+        _ => return false,
+    }
+    match c.next() {
+        Some(Component::RootDir) => {}
+        _ => return false,
+    }
+    c.all(|x| matches!(x, Component::Normal(n) if n.to_str().is_some_and(crate::download::is_plain_name)))
+}
+
+#[cfg(all(test, windows))]
+mod local_file_tests {
+    use super::local_file;
+    use std::path::Path;
+
+    #[test]
+    fn local_paths_only() {
+        assert!(local_file(Path::new("C:\\a\\b.mrpack")));
+        assert!(!local_file(Path::new("\\\\server\\share\\b.mrpack")));
+        assert!(!local_file(Path::new("a\\b.mrpack")));
+        assert!(!local_file(Path::new("C:\\a\\..\\b.mrpack")));
+        assert!(!local_file(Path::new("a:b.mrpack")));
+    }
 }
 
 // ------------------------------------------------------------ CurseForge
@@ -1138,7 +1240,7 @@ async fn apply_perf_to_profile(app: &tauri::AppHandle, state: &AppState, p: &pro
         skins::write_overrides(&state.http, &dir, &list).await;
     }
     // Borderless fullscreen: the Viento HUD does it itself, and 26.x is borderless on Windows by default.
-    let hud_borderless = hud_on && hud::supported(&p.mc_version, &p.loader);
+    let hud_borderless = hud_on && hud::has_borderless(&p.mc_version, &p.loader);
     let need = !hud_borderless && !p.mc_version.starts_with("26.");
     extras::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, &extras::BORDERLESS, need).await
 }
@@ -1393,9 +1495,11 @@ async fn set_performance_mode(app: tauri::AppHandle, state: State<'_, AppState>,
         return Err(AppError::Other("mode must be light or normal".into()));
     }
     {
-        let mut s = state.settings.lock().await;
+        let mut current = state.settings.lock().await;
+        let mut s = current.clone();
         s.performance_mode = Some(mode.clone());
         settings::save(&state.settings_path, &s)?;
+        *current = s;
     }
     let list = state.profiles().await.list.clone();
     let total = list.len() as u64;
@@ -1446,11 +1550,13 @@ async fn scan_hardware(state: State<'_, AppState>, with_ping: bool) -> AppResult
     }
     let c = hardware::classify(&h);
     let r = scan_result(h.clone(), c.clone());
-    let mut s = state.settings.lock().await;
+    let mut current = state.settings.lock().await;
+    let mut s = current.clone();
     s.hardware = Some(h);
     s.hw_categories = Some(c);
     s.ram_mb = r.ram_mb;
     settings::save(&state.settings_path, &s)?;
+    *current = s;
     Ok(r)
 }
 
@@ -1467,12 +1573,14 @@ async fn optimization_plan(state: State<'_, AppState>) -> AppResult<Option<ScanR
 #[tauri::command]
 async fn set_optimization(app: tauri::AppHandle, state: State<'_, AppState>, enabled: bool, categories: Option<hardware::Categories>) -> AppResult<SettingsView> {
     {
-        let mut s = state.settings.lock().await;
+        let mut current = state.settings.lock().await;
+        let mut s = current.clone();
         s.optimization = enabled;
         if categories.is_some() {
             s.hw_categories = categories;
         }
         settings::save(&state.settings_path, &s)?;
+        *current = s;
     }
     let list = state.profiles().await.list.clone();
     let total = list.len() as u64;
@@ -1532,7 +1640,9 @@ async fn launch_game(app: tauri::AppHandle, state: State<'_, AppState>, id: Stri
     // Experimental loader bridges can break worlds: keep a daily backup of each world.
     let dir = state.profiles().await.dir(&p.id);
     if bridge::is_bridged(&dir) {
-        let _ = tokio::task::spawn_blocking(move || worlds::backup_stale(&dir, 24 * 3600)).await;
+        tokio::task::spawn_blocking(move || worlds::backup_stale(&dir, 24 * 3600))
+            .await
+            .map_err(|e| AppError::Other(e.to_string()))??;
     }
     let s = state.settings.lock().await.clone();
     let opts = launch::LaunchOptions {
@@ -1863,6 +1973,13 @@ fn selftest(app: tauri::AppHandle, version: String) {
                 match launch::build_command(&layout, &inst, &player, &opts) {
                     Ok((java, args, cwd)) => {
                         println!("SELFTEST OK in {:?}", started.elapsed());
+                        // For client-mod/loadertest.ps1, which tests the HUD in the installed game.
+                        if let Ok(file) = std::env::var("VIENTO_SELFTEST_ARGS") {
+                            let cmd = serde_json::json!({ "java": java, "args": args, "cwd": cwd });
+                            let written = std::fs::write(file, cmd.to_string());
+                            println!("command written: {written:?}");
+                            return app.exit(written.is_err() as i32);
+                        }
                         println!("data dir: {}", layout.root.display());
                         println!("java: {} (exists: {})", java.display(), java.exists());
                         println!("cwd: {}", cwd.display());
@@ -1962,7 +2079,7 @@ pub fn run() {
             // The window starts hidden (no white flash). Self-tests keep it hidden so
             // they never steal focus from other apps.
             let headless = cfg!(debug_assertions)
-                && ["VIENTO_SELFTEST_INSTALL", "VIENTO_SELFTEST_MODRINTH", "VIENTO_SELFTEST_MODPACK", "VIENTO_SELFTEST_PERF", "VIENTO_SELFTEST_SHARE", "VIENTO_SELFTEST_BRIDGE", "VIENTO_SELFTEST_RPC", "VIENTO_SELFTEST_PLAN", "VIENTO_SELFTEST_SKINS", "VIENTO_SELFTEST_IMPORT_OPTIONS"]
+                && ["VIENTO_HIDDEN", "VIENTO_SELFTEST_INSTALL", "VIENTO_SELFTEST_MODRINTH", "VIENTO_SELFTEST_MODPACK", "VIENTO_SELFTEST_PERF", "VIENTO_SELFTEST_SHARE", "VIENTO_SELFTEST_BRIDGE", "VIENTO_SELFTEST_RPC", "VIENTO_SELFTEST_PLAN", "VIENTO_SELFTEST_SKINS", "VIENTO_SELFTEST_IMPORT_OPTIONS"]
                     .iter()
                     .any(|k| std::env::var(k).is_ok());
             #[cfg(debug_assertions)]

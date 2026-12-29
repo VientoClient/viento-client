@@ -10,6 +10,7 @@ mod curseforge;
 mod download;
 mod dpapi;
 mod error;
+mod emotefix;
 mod extras;
 mod hardware;
 mod forge;

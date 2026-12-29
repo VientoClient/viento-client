@@ -115,10 +115,33 @@ pub async fn ensure_emotes(app: &AppHandle, http: &Client, dir: &Path, mc: &str,
     if let Err(e) = own_emotes(&from, dir, has_emotes) {
         eprintln!("Viento emotes: {e}"); // only extra emotes: the game starts without them
     }
-    // Forge 1.18 does not start with it ("Modules io.netty.all and netty.codec.http export package
-    // io.netty.handler.codec.rtsp", tested 2026-12-29).
-    let online = has_emotes && !(loader == "forge" && mc.starts_with("1.18"));
-    ensure(app, http, dir, mc, loader, &ONLINE_EMOTES, online).await
+    // Forge 1.18 and 1.18.1: Online Emotes needs a newer Emotecraft than the one that starts there (see `pinned`).
+    let online = has_emotes && !(loader == "forge" && matches!(mc, "1.18" | "1.18.1"));
+    ensure(app, http, dir, mc, loader, &ONLINE_EMOTES, online).await?;
+    if loader == "forge" && mc == "1.18.2" {
+        for f in ours(dir).remove(ONLINE_EMOTES.key).unwrap_or_default() {
+            let jar = dir.join("mods").join(f);
+            if !jar.is_file() {
+                continue;
+            }
+            if let Err(e) = crate::emotefix::online_emotes_1_18_2(&jar) {
+                eprintln!("Online Emotes on Forge 1.18.2: {e}"); // the game would not start with it
+                return ensure(app, http, dir, mc, loader, &ONLINE_EMOTES, false).await;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The version to install where the newest one Modrinth lists does not start.
+/// Emotecraft 2.2+ calls a Forge class that only 1.18.2 has; 2.1.2 starts on 1.18 and 1.18.1 (tested 2026-12-29).
+fn pinned(extra: &Extra, mc: &str, loader: &str) -> Option<&'static str> {
+    match (extra.key == EMOTES.key, loader, mc) {
+        (true, "forge", "1.18" | "1.18.1") => Some("ZyU860w6"),
+        // Later builds ask for a Fabric API that never came out for 1.21.7.
+        (true, "fabric", "1.21.7") => Some("fGfGJHj6"),
+        _ => None,
+    }
 }
 
 /// Viento's own emotes (made by tools/emotes/make.py) in the profile's `emotes` folder, where Emotecraft
@@ -238,7 +261,7 @@ pub async fn ensure(app: &AppHandle, http: &Client, dir: &Path, mc: &str, loader
     if modrinth::compatible_versions(http, extra.project, "mod", mc, loader).await.map(|v| v.is_empty()).unwrap_or(true) {
         return Ok(());
     }
-    let names = match modrinth::install(app, http, dir, "mod", mc, loader, extra.project, None).await {
+    let names = match modrinth::install(app, http, dir, "mod", mc, loader, extra.project, pinned(extra, mc, loader)).await {
         Err(AppError::Other(m)) if m.starts_with(modrinth::NO_VERSION) => return Ok(()), // a mod it needs has no build here
         r => r?,
     };

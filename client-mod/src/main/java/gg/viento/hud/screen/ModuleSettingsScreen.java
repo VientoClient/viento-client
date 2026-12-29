@@ -398,6 +398,13 @@ public class ModuleSettingsScreen extends BaseScreen {
         return true;
     }
 
+    /** Also when the game replaces the screen itself (kicked, quitting): nothing may be lost. */
+    @Override
+    public void removed() {
+        Config.save();
+        super.removed();
+    }
+
     @Override
     public void onClose() {
         Config.save();

@@ -10,6 +10,8 @@ import java.util.Set;
 public final class Presets {
     /** Settings before the last preset, reset or share code (until the game closes), null = nothing to undo. */
     public static JsonObject undo;
+    /** True when undo switches the current server's own layout back on or off. */
+    static boolean undoOwn;
 
     public static final String[] IDS = {"clean", "pvp", "survival", "full"};
 
@@ -34,6 +36,7 @@ public final class Presets {
 
     public static void apply(String preset) {
         undo = Config.toJson();
+        undoOwn = false;
         List<List<String>> columns = columns(preset);
         Set<String> used = new HashSet<>();
         for (int c = 0; c < 2; c++) {
@@ -71,12 +74,25 @@ public final class Presets {
 
     public static void resetPlaces() {
         undo = Config.toJson();
+        undoOwn = false;
         for (HudModule m : Modules.ALL) m.resetPlace();
         Config.save();
     }
 
     public static void undo() {
         if (undo == null) return;
+        if (undoOwn) {
+            if (Servers.own()) {
+                Servers.turnOff();
+                return;
+            }
+            if (!Servers.restoreOwn()) return;
+            JsonObject now = Config.modules();
+            Config.applyModules(undo);
+            undo = now;
+            Config.save();
+            return;
+        }
         JsonObject now = Config.toJson();
         Config.apply(undo);
         undo = now;

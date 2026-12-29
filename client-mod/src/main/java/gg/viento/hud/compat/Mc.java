@@ -11,6 +11,7 @@ import net.minecraft.client.Options;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.ClickEvent;
@@ -177,6 +178,14 @@ public final class Mc {
         *///?}
     }
 
+    public static boolean realm(Minecraft mc, ServerData s) {
+        //? if >=1.20.2 {
+        return s != null && s.isRealm();
+        //?} else {
+        /*return mc.isConnectedToRealms();
+        *///?}
+    }
+
     // ------------------------------------------------------------------ input
 
     /** Mouse button as 0 = left, 1 = right (26.3 and newer use SDL numbers: 1 = left, 3 = right). */
@@ -242,6 +251,11 @@ public final class Mc {
         //?} else {
         /*return Screen.hasControlDown();
         *///?}
+    }
+
+    /** Self-test: third person, looking at the player's face. */
+    public static void frontCamera(Minecraft mc) {
+        mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
     }
 
     // ------------------------------------------------------------------ options

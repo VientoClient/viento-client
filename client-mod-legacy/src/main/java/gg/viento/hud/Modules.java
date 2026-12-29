@@ -40,7 +40,10 @@ public final class Modules {
     /** Called every tick. */
     static void updateServer() {
         ServerData s = Mc.mc().getCurrentServerData();
-        onStrictServer = s != null && s.serverIP != null && strict(s.serverIP);
+        // These games keep the last server's data after leaving it.
+        String ip = s != null && Mc.inWorld() && !Mc.mc().isSingleplayer() ? s.serverIP : null;
+        onStrictServer = ip != null && strict(ip);
+        Servers.tick(ip);
     }
 
     static boolean strict(String address) {

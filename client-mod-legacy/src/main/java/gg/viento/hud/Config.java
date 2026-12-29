@@ -73,7 +73,18 @@ public final class Config {
 
     public static void load() {
         try {
-            if (Files.exists(file())) apply(GSON.fromJson(read(file()), JsonObject.class));
+            if (Files.exists(file())) {
+                JsonObject root = GSON.fromJson(read(file()), JsonObject.class);
+                Servers.read(root.get("_servers"));
+                if (root.has("_menu")) {
+                    try {
+                        gg.viento.hud.screen.MenuStyle.read(root.getAsJsonObject("_menu"));
+                    } catch (RuntimeException ignored) {
+                        // A broken entry: keep what is there.
+                    }
+                }
+                applyModules(root);
+            }
         } catch (Exception e) {
             VientoHud.LOG.warn("Could not read viento-hud.json, using defaults", e);
             try {
@@ -89,6 +100,27 @@ public final class Config {
         if (root.has("_menu")) gg.viento.hud.screen.MenuStyle.read(root.getAsJsonObject("_menu"));
         for (HudModule m : Modules.ALL) {
             if (root.has(m.id)) read(m, root.getAsJsonObject(m.id));
+        }
+    }
+
+    /** The modules alone, as a server layout holds them. */
+    static JsonObject modules() {
+        JsonObject root = toJson();
+        root.remove("_menu");
+        return root;
+    }
+
+    /** Like apply for modules only; one that cannot be read goes back to what it was. */
+    static void applyModules(JsonObject root) {
+        for (HudModule m : Modules.ALL) {
+            if (!root.has(m.id)) continue;
+            JsonObject before = toJson(m);
+            try {
+                read(m, root.getAsJsonObject(m.id));
+            } catch (RuntimeException ignored) {
+                // A broken entry: keep what was there before.
+                read(m, before);
+            }
         }
     }
 
@@ -136,42 +168,49 @@ public final class Config {
         return Math.max(min, Math.min(max, v));
     }
 
+    private static JsonObject toJson(HudModule m) {
+        JsonObject o = new JsonObject();
+        o.addProperty("enabled", m.enabled);
+        if (m.unanchored) {
+            o.addProperty("x", m.offX);
+            o.addProperty("y", m.offY);
+        } else {
+            o.addProperty("ax", m.anchorX);
+            o.addProperty("ay", m.anchorY);
+            o.addProperty("ox", m.offX);
+            o.addProperty("oy", m.offY);
+        }
+        o.addProperty("color", m.color);
+        o.addProperty("background", m.background);
+        o.addProperty("opacity", m.opacity);
+        o.addProperty("border", m.border);
+        o.addProperty("shadow", m.shadow);
+        o.addProperty("brackets", m.brackets);
+        o.addProperty("chroma", m.chroma);
+        o.addProperty("scale", m.scale);
+        if (m.zone != null) o.addProperty("zone", m.zone);
+        if (!m.opts.isEmpty()) {
+            JsonObject oo = new JsonObject();
+            for (Opt op : m.opts) oo.add(op.key, op.write());
+            o.add("opts", oo);
+        }
+        return o;
+    }
+
     static JsonObject toJson() {
         JsonObject root = new JsonObject();
-        for (HudModule m : Modules.ALL) {
-            JsonObject o = new JsonObject();
-            o.addProperty("enabled", m.enabled);
-            if (m.unanchored) {
-                o.addProperty("x", m.offX);
-                o.addProperty("y", m.offY);
-            } else {
-                o.addProperty("ax", m.anchorX);
-                o.addProperty("ay", m.anchorY);
-                o.addProperty("ox", m.offX);
-                o.addProperty("oy", m.offY);
-            }
-            o.addProperty("color", m.color);
-            o.addProperty("background", m.background);
-            o.addProperty("opacity", m.opacity);
-            o.addProperty("border", m.border);
-            o.addProperty("shadow", m.shadow);
-            o.addProperty("brackets", m.brackets);
-            o.addProperty("chroma", m.chroma);
-            o.addProperty("scale", m.scale);
-            if (m.zone != null) o.addProperty("zone", m.zone);
-            if (!m.opts.isEmpty()) {
-                JsonObject oo = new JsonObject();
-                for (Opt op : m.opts) oo.add(op.key, op.write());
-                o.add("opts", oo);
-            }
-            root.add(m.id, o);
-        }
+        for (HudModule m : Modules.ALL) root.add(m.id, toJson(m));
         root.add("_menu", gg.viento.hud.screen.MenuStyle.write());
         return root;
     }
 
     public static void save() {
-        JsonObject root = toJson();
+        // With a server layout active the root keeps the general HUD.
+        JsonObject root = Servers.general();
+        if (root == null) root = toJson();
+        else root.add("_menu", gg.viento.hud.screen.MenuStyle.write());
+        JsonObject servers = Servers.write();
+        if (servers != null) root.add("_servers", servers);
         JsonObject w = new JsonObject();
         w.addProperty("exclusive", exclusiveFullscreen());
         root.add("_window", w);
@@ -219,6 +258,7 @@ public final class Config {
                 return false;
             }
             Presets.undo = before;
+            Presets.undoOwn = false;
             return true;
         } catch (IOException | RuntimeException | StackOverflowError e) { // the last one: thousands of nested brackets
             return false;

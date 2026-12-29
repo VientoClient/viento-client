@@ -92,6 +92,7 @@ final class SelfTest {
             if (ticks == 26) commands(mc);
             if (ticks == 28) {
                 places(mc);
+                servers();
                 for (HudModule m : Modules.ALL) m.enabled = true;
             }
             if (ticks == 34) {
@@ -129,14 +130,83 @@ final class SelfTest {
         }
         if (ticks == 60 + STEP) menuClicks(mc);
         if (i >= screens.size()) {
-            VientoHud.LOG.info("SELFTEST OK ({} screens)", i);
+            if (!emotes(mc, ticks - 60 - screens.size() * STEP)) return;
+            VientoHud.LOG.info("SELFTEST OK ({} screens)", screens.size());
             mc.stop();
         } else if ((ticks - 60) % STEP == 1) {
             Mc.setScreen(mc, screens.get(i).get());
         } else if ((ticks - 60) % STEP == STEP - 1 && i < 4) {
             shot(mc, new String[] {"menu", "edit", "settings", "layouts"}[i]);
             if (i == 1) drag(mc);
+            if (i == 3) {
+                Servers.clear();
+                Config.save();
+            }
+        } else if ((ticks - 60) % STEP == STEP - 2 && i == 3) {
+            pill(mc);
         }
+    }
+
+    /** Own layout per server: names, leaving and joining, the file, a broken file. */
+    private static void servers() {
+        check("play.example.net".equals(Servers.key(" Play.Example.NET.:25565 ")) && "a.example:25566".equals(Servers.key("a.example:25566")), "server key");
+        check(Servers.key(null) == null && Servers.key("  ") == null && Servers.key(new String(new char[256]).replace('\0', 'a')) == null, "no server key");
+        Servers.clear();
+        HudModule fps = Modules.byId("fps");
+        fps.color = 1;
+        Servers.turnOn();
+        check(!Servers.available() && !Servers.own(), "own layout without a server");
+        Servers.join("a.example");
+        check(Servers.available() && !Servers.own(), "join");
+        Servers.turnOn();
+        check(Servers.own(), "turn on");
+        fps.color = 2;
+        check(!Config.toJson().has("_servers"), "servers in a share code");
+        Servers.join(null);
+        check(fps.color == 1 && !Servers.own(), "leave: " + fps.color);
+        Servers.join("A.example:25565");
+        check(fps.color == 2 && Servers.own(), "rejoin: " + fps.color);
+        // As after a restart, with the file saved while on the server.
+        Config.save();
+        Servers.clear();
+        fps.color = 5;
+        Config.load();
+        check(fps.color == 1, "general HUD in the file: " + fps.color);
+        Servers.join("a.example");
+        check(fps.color == 2, "server HUD in the file: " + fps.color);
+        Servers.turnOff();
+        check(fps.color == 1 && !Servers.own() && Presets.undo != null, "turn off");
+        Presets.undo();
+        check(Servers.own() && fps.color == 2, "undo turn off: " + fps.color);
+        Presets.undo();
+        check(!Servers.own() && fps.color == 1, "undo again: " + fps.color);
+        Presets.undo();
+        Servers.join(null);
+        check(!Servers.own() && fps.color == 1, "leave after undo: " + fps.color);
+        Servers.join("a.example");
+        check(Servers.own() && fps.color == 2, "rejoin after undo: " + fps.color);
+        Servers.clear();
+        try {
+            java.nio.file.Path file = Loader.configDir().resolve("viento-hud.json");
+            Files.write(file, "{\"_servers\":[1]}".getBytes(StandardCharsets.UTF_8));
+            Config.load();
+            Files.write(file, ("{\"fps\":{\"color\":3},\"_servers\":{\"bad\":5,\"b.example\":{\"fps\":\"x\",\"coords\":{\"color\":\"zz\"}},"
+                    + "\"c.example\":{\"fps\":{\"color\":4}}}}").getBytes(StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+        Config.load();
+        check(fps.color == 3, "general HUD next to broken entries: " + fps.color);
+        Servers.join("c.example");
+        check(fps.color == 4, "good entry: " + fps.color);
+        Servers.join("b.example");
+        check(Servers.own() && fps.color == 3, "broken entry: " + fps.color);
+        Servers.clear();
+        fps.color = 0;
+        Modules.byId("coords").color = 0;
+        Presets.undo = null;
+        Config.save();
+        VientoHud.LOG.info("SELFTEST servers ok");
     }
 
     /** Values that modules set must not reach options.txt, and come back when the module is turned off. */
@@ -220,6 +290,114 @@ final class SelfTest {
         edit.letGo();
         check(fps.anchorX == 2 && fps.offX == 4, "editor drag: anchor " + fps.anchorX + " off " + fps.offX);
         VientoHud.LOG.info("SELFTEST editor ok");
+        group(mc, edit);
+    }
+
+    /** A rectangle around two boxes, then both dragged far out: same step, both still on the screen. */
+    private static void group(Minecraft mc, EditScreen edit) {
+        HudModule a = Modules.byId("fps");
+        HudModule b = Modules.byId("coords");
+        boolean was = b.enabled;
+        b.enabled = true;
+        int sw = mc.getWindow().getGuiScaledWidth();
+        int sh = mc.getWindow().getGuiScaledHeight();
+        a.moveTo(40, 40, sw, sh);
+        b.moveTo(60, 80, sw, sh);
+        int ax = a.x;
+        int ay = a.y;
+        int bx = b.x;
+        int by = b.y;
+        edit.press(20, 20, Mc.LEFT_BUTTON);
+        edit.dragTo(100, 90);
+        edit.letGo();
+        edit.press(a.x + 3, a.y + 3, Mc.LEFT_BUTTON);
+        edit.dragTo(sw * 3, sh * 3);
+        edit.letGo();
+        int dx = a.x - ax;
+        int dy = a.y - ay;
+        check(dx > 0 && dy > 0 && b.x - bx == dx && b.y - by == dy, "group drag: " + dx + " " + dy + " / " + (b.x - bx) + " " + (b.y - by));
+        check(a.x + a.screenW() <= sw && b.x + b.screenW() <= sw && a.y + a.screenH() <= sh && b.y + b.screenH() <= sh, "group off the screen");
+        a.resetPlace();
+        b.resetPlace();
+        b.enabled = was;
+        VientoHud.LOG.info("SELFTEST group ok");
+    }
+
+    /** Clicks the server pill of the layouts screen. */
+    private static void pill(Minecraft mc) {
+        Servers.join("play.example.net");
+        PresetScreen s = (PresetScreen) Mc.screen(mc);
+        int[] at = s.ownSpot();
+        s.press(at[0], at[1], Mc.LEFT_BUTTON);
+        check(Servers.own(), "server pill");
+        VientoHud.LOG.info("SELFTEST server pill ok");
+    }
+
+    // ------------------------------------------------------------------ Emotecraft, only when it and our emotes are there
+
+    private static final String[] PLAY = {"viento-sit", "viento-cheer", "viento-cartwheel"};
+    /** A hidden window can run with 4 FPS and one tick of this test per frame, so the pictures go by the clock. */
+    private static final long EMOTE_MS = 1000;
+    private static int emoteNo;
+    private static long emoteStart;
+
+    private static Class<?> modClass(String name) {
+        try {
+            return Class.forName(name, false, SelfTest.class.getClassLoader());
+        } catch (ClassNotFoundException | LinkageError e) {
+            return null;
+        }
+    }
+
+    private static File[] emoteFiles(Minecraft mc) {
+        File[] files = new File(mc.gameDirectory, "emotes").listFiles((d, n) -> n.startsWith("viento-") && n.endsWith(".json"));
+        return files == null ? new File[0] : files;
+    }
+
+    /** The loaded emote of emotes/<name>.json, null when Emotecraft does not have it. */
+    private static Object emote(Minecraft mc, Class<?> holder, File file) throws Exception {
+        String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+        String uuid = new com.google.gson.Gson().fromJson(text, com.google.gson.JsonObject.class).get("uuid").getAsString();
+        return holder.getMethod("getEmoteFromUuid", java.util.UUID.class).invoke(null, java.util.UUID.fromString(uuid));
+    }
+
+    /** One tick of the emote check, "t" counts from 0; true when there is nothing left to do. */
+    private static boolean emotes(Minecraft mc, int t) {
+        Class<?> holder = modClass("io.github.kosmx.emotes.main.EmoteHolder");
+        File[] files = emoteFiles(mc);
+        if (holder == null || files.length == 0) return true;
+        Mc.setScreen(mc, null);
+        try {
+            if (t == 0) {
+                StringBuilder missing = new StringBuilder();
+                for (File f : files) if (emote(mc, holder, f) == null) missing.append(' ').append(f.getName());
+                // Emotecraft fills its list twice at the start, on two threads: rarely some are missing.
+                check(missing.length() == 0, "emotes not loaded:" + missing);
+                VientoHud.LOG.info("SELFTEST emotes ok, {}", files.length);
+                for (HudModule m : Modules.ALL) m.enabled = false;
+                Mc.frontCamera(mc);
+                return false;
+            }
+            if (emoteNo >= PLAY.length) return true;
+            Class<?> play = modClass("io.github.kosmx.emotes.main.network.ClientEmotePlay");
+            check(play != null, "no ClientEmotePlay");
+            if (emoteStart == 0) {
+                Object e = emote(mc, holder, new File(mc.gameDirectory, "emotes/" + PLAY[emoteNo] + ".json"));
+                check(e != null, "emote not loaded: " + PLAY[emoteNo]);
+                play.getMethod("clientStartLocalEmote", holder).invoke(null, e);
+                emoteStart = System.currentTimeMillis();
+            } else if (System.currentTimeMillis() - emoteStart >= EMOTE_MS) {
+                shot(mc, "emote-" + PLAY[emoteNo].substring("viento-".length()));
+                play.getMethod("clientStopLocalEmote").invoke(null);
+                emoteNo++;
+                emoteStart = 0;
+            }
+            return false;
+        } catch (Exception e) {
+            VientoHud.LOG.error("SELFTEST emote", e);
+            check(false, "emotes: " + e);
+            return true;
+        }
     }
 
     private static void shot(Minecraft mc, String name) {

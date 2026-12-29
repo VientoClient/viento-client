@@ -3,6 +3,7 @@ package gg.viento.hud.screen;
 import gg.viento.hud.Config;
 import gg.viento.hud.HudModule;
 import gg.viento.hud.Presets;
+import gg.viento.hud.Servers;
 import gg.viento.hud.compat.BaseScreen;
 import gg.viento.hud.compat.Gfx;
 import gg.viento.hud.compat.Mc;
@@ -13,6 +14,10 @@ public class PresetScreen extends BaseScreen {
     /** Boxes in the small pictures: rows left, rows right. */
     private static final int[][] SKETCH = {{2, 1}, {5, 5}, {5, 4}, {8, 7}};
     private static final int GAP = 6;
+    /** Width of the server pill without its text: padding and switch. */
+    private static final int OWN_EXTRA = 30;
+    /** Width of the server pill with the switch alone. */
+    private static final int OWN_SWITCH = 24;
     private static final String[] BUTTONS = {"copy", "paste", "undo", "edit"};
 
     private final Screen parent;
@@ -69,12 +74,53 @@ public class PresetScreen extends BaseScreen {
         return py() + ph() - 24;
     }
 
+    /** Space between the title and the right edge of the panel. */
+    private int ownSpace() {
+        return pw() - 26 - font.width(getTitle().getString()) - 8 - 6;
+    }
+
+    /** "Only on this server", cut so that it never reaches the title, "" when only the switch fits. */
+    private String ownLabel() {
+        String full = Mc.str("viento-hud.server.own");
+        int room = ownSpace() - OWN_EXTRA;
+        if (font.width(full) <= room) return full;
+        if (full.length() < 3 || room < font.width(full.substring(0, 3)) + 6) return "";
+        return fit(full, room);
+    }
+
+    /** Width of the server pill, 0 when not even the switch fits. */
+    private int ownW() {
+        if (ownSpace() < OWN_SWITCH) return 0;
+        String label = ownLabel();
+        return label.isEmpty() ? OWN_SWITCH : font.width(label) + OWN_EXTRA;
+    }
+
+    private int ownX() {
+        return px() + pw() - 6 - ownW();
+    }
+
+    /** Pill with a small switch at the right end of the title row. */
+    private void drawOwn(Gfx g, int mouseX, int mouseY) {
+        int w = ownW();
+        if (!Servers.available() || w == 0) return;
+        String label = ownLabel();
+        int x = ownX();
+        int y = py() + 6;
+        g.panel(x, y, w, 16, 0x22FFFFFF);
+        if (inside(mouseX, mouseY, x, y, w, 16)) g.panel(x, y, w, 16, 0x26FFFFFF);
+        if (!label.isEmpty()) g.text(font, label, x + 6, y + 4, 0xFFFFFFFF, false);
+        int sx = x + w - 20;
+        g.panel(sx, y + 4, 16, 8, Servers.own() ? 0xFF2FA35F : 0x50FFFFFF);
+        g.panel(Servers.own() ? sx + 9 : sx + 1, y + 5, 6, 6, 0xFFFFFFFF);
+    }
+
     @Override
     protected void drawBehind(Gfx g, int mouseX, int mouseY) {
         g.panel(px(), py(), pw(), ph(), MenuStyle.solid());
         boolean back = inside(mouseX, mouseY, px() + 6, py() + 6, 16, 16);
         Icons.draw(g, "_back", px() + 8, py() + 8, 12, back ? 0xFFFFFFFF : 0xFFB4B8BE);
         g.text(font, getTitle(), px() + 26, py() + 10, 0xFFFFFFFF, false);
+        drawOwn(g, mouseX, mouseY);
         for (int i = 0; i < Presets.IDS.length; i++) {
             int x = cardX(i);
             int y = cardY(i);
@@ -108,8 +154,17 @@ public class PresetScreen extends BaseScreen {
         }
     }
 
+    /** Self-test: a point on the server pill. */
+    public int[] ownSpot() {
+        return new int[] {ownX() + ownW() / 2, py() + 14};
+    }
+
     private void tell(String key, boolean bad) {
-        message = Mc.str("viento-hud.presets." + key);
+        say("viento-hud.presets." + key, bad);
+    }
+
+    private void say(String key, boolean bad) {
+        message = Mc.str(key);
         failed = bad;
     }
 
@@ -118,6 +173,13 @@ public class PresetScreen extends BaseScreen {
         if (button != 0) return false;
         if (inside(mx, my, px() + 6, py() + 6, 16, 16)) {
             onClose();
+            return true;
+        }
+        int ow = ownW();
+        if (Servers.available() && ow > 0 && inside(mx, my, ownX(), py() + 6, ow, 16)) {
+            if (Servers.own()) Servers.turnOff();
+            else Servers.turnOn();
+            say(Servers.own() ? "viento-hud.server.on" : "viento-hud.server.off", false);
             return true;
         }
         for (int i = 0; i < Presets.IDS.length; i++) {

@@ -54,6 +54,7 @@ public final class Modules {
     static void updateServer(Minecraft mc) {
         ServerData s = mc.getCurrentServer();
         onStrictServer = s != null && s.ip != null && strict(s.ip);
+        Servers.tick(s != null && mc.player != null && mc.getSingleplayerServer() == null && !Mc.realm(mc, s) ? s.ip : null);
     }
 
     static boolean strict(String address) {

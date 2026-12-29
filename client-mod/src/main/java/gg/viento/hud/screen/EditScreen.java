@@ -7,12 +7,15 @@ import gg.viento.hud.compat.BaseScreen;
 import gg.viento.hud.compat.Gfx;
 import gg.viento.hud.compat.Mc;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.client.gui.screens.Screen;
 
 /**
  * Moves the active HUD modules: drag (snaps to the edges, the center and other modules; Shift = free),
  * wheel = size, arrow keys = one pixel, right click = settings. Saved when the screen closes.
+ * Several boxes (rectangle on empty space, Ctrl + click) move and resize together.
  */
 public class EditScreen extends BaseScreen {
     private static final int SNAP = 4;
@@ -22,8 +25,17 @@ public class EditScreen extends BaseScreen {
 
     private final Screen parent;
     private HudModule dragging;
-    /** The one the arrow keys move. */
-    private HudModule selected;
+    /** What the arrow keys, the wheel and dragging act on. */
+    private final Set<HudModule> selected = new LinkedHashSet<>();
+    /** A Ctrl click on a selected box takes it out, unless it turns into a drag. */
+    private HudModule unpick;
+    /** Selection rectangle: on while the button is down on empty space. */
+    private boolean banding;
+    private final Set<HudModule> bandBase = new LinkedHashSet<>();
+    private int bandX;
+    private int bandY;
+    private int bandX2;
+    private int bandY2;
     private int grabX;
     private int grabY;
     /** Lines the dragged module is snapped to, -1 = none. */
@@ -92,9 +104,9 @@ public class EditScreen extends BaseScreen {
         try {
             for (HudModule m : shown()) {
                 m.show(g, minecraft);
-                int c = m == dragging || m == selected ? HudModule.ACCENT : m == hover ? 0xC0FFFFFF : 0x603EC5E8;
+                int c = selected.contains(m) ? HudModule.ACCENT : m == hover ? 0xC0FFFFFF : 0x603EC5E8;
                 g.outline(m.x - 1, m.y - 1, m.screenW() + 2, m.screenH() + 2, c);
-                if (m == dragging || m == selected) g.outline(m.x - 2, m.y - 2, m.screenW() + 4, m.screenH() + 4, c);
+                if (selected.contains(m)) g.outline(m.x - 2, m.y - 2, m.screenW() + 4, m.screenH() + 4, c);
             }
         } finally {
             HudModule.preview = false;
@@ -112,6 +124,22 @@ public class EditScreen extends BaseScreen {
         String hint = fit(Mc.str(shown().isEmpty() ? "viento-hud.edit.empty" : "viento-hud.edit.hint"), width - 20);
         g.panel((width - font.width(hint)) / 2 - 5, barY() + BAR_H + 6, font.width(hint) + 10, 14, 0x90101820);
         g.centeredText(font, hint, width / 2, barY() + BAR_H + 9, HudModule.TEXT);
+        int below = barY() + BAR_H + 20;
+        if (!shown().isEmpty() && below + 10 <= height) {
+            selected.retainAll(shown());
+            int count = selected.size();
+            String more = fit(count >= 2 ? Mc.str("viento-hud.edit.count", count) : Mc.str("viento-hud.edit.hint2"), width - 20);
+            g.panel((width - font.width(more)) / 2 - 5, below, font.width(more) + 10, 10, 0x90101820);
+            g.centeredText(font, more, width / 2, below + 1, HudModule.TEXT);
+        }
+        if (banding) {
+            int x = Math.min(bandX, bandX2);
+            int y = Math.min(bandY, bandY2);
+            int w = Math.abs(bandX2 - bandX) + 1;
+            int h = Math.abs(bandY2 - bandY) + 1;
+            g.fill(x, y, x + w, y + h, 0x203EC5E8);
+            g.outline(x, y, w, h, HudModule.ACCENT);
+        }
         for (int i = 0; i < BAR.length; i++) {
             boolean done = i == BAR.length - 1;
             flat(g, Mc.str(BAR[i]), barX(i), barY(), barW(i), BAR_H, done ? 0xFF2FA35F : 0xE0202A35, 0xFFFFFFFF, mouseX, mouseY);
@@ -131,14 +159,32 @@ public class EditScreen extends BaseScreen {
                 return true;
             }
         }
+        // Modules that were switched off or are blocked on this server are no longer selected.
+        selected.retainAll(shown());
         HudModule m = at(mx, my);
-        selected = m;
-        if (m == null) return false;
+        if (m == null) {
+            if (button != 0) return false;
+            bandBase.clear();
+            if (Mc.ctrl(minecraft)) bandBase.addAll(selected);
+            selected.clear();
+            selected.addAll(bandBase);
+            banding = true;
+            bandX = bandX2 = (int) mx;
+            bandY = bandY2 = (int) my;
+            return true;
+        }
         if (button == 1) {
             Mc.setScreen(minecraft, new ModuleSettingsScreen(this, m));
             return true;
         }
         if (button != 0) return false;
+        unpick = null;
+        if (Mc.ctrl(minecraft)) {
+            if (!selected.add(m)) unpick = m;
+        } else if (!selected.contains(m)) {
+            selected.clear();
+            selected.add(m);
+        }
         dragging = m;
         grabX = (int) mx - m.x;
         grabY = (int) my - m.y;
@@ -147,7 +193,15 @@ public class EditScreen extends BaseScreen {
 
     @Override
     protected boolean onDrag(double mx, double my) {
-        if (dragging == null) return false;
+        selected.retainAll(shown());
+        if (banding) {
+            bandBase.retainAll(shown());
+            bandX2 = (int) mx;
+            bandY2 = (int) my;
+            band();
+            return true;
+        }
+        if (dragging == null || !selected.contains(dragging)) return false;
         int nx = (int) mx - grabX;
         int ny = (int) my - grabY;
         guideX = guideY = -1;
@@ -159,7 +213,7 @@ public class EditScreen extends BaseScreen {
             ys.add(MARGIN);
             ys.add(height - MARGIN);
             for (HudModule o : shown()) {
-                if (o == dragging) continue;
+                if (o == dragging || selected.contains(o)) continue;
                 xs.add(o.x);
                 xs.add(o.x + o.screenW());
                 ys.add(o.y);
@@ -175,8 +229,42 @@ public class EditScreen extends BaseScreen {
             ny = sy[0];
             guideY = sy[1];
         }
-        dragging.moveTo(nx, ny, width, height);
+        int dx = nx - dragging.x;
+        int dy = ny - dragging.y;
+        if (dx != 0 || dy != 0) unpick = null;
+        moveSelected(dx, dy);
         return true;
+    }
+
+    /** Selects what the rectangle touches, on top of what Ctrl kept. */
+    private void band() {
+        selected.clear();
+        selected.addAll(bandBase);
+        for (HudModule m : shown()) {
+            if (Math.min(bandX, bandX2) < m.x + m.screenW() && Math.max(bandX, bandX2) >= m.x
+                    && Math.min(bandY, bandY2) < m.y + m.screenH() && Math.max(bandY, bandY2) >= m.y) {
+                selected.add(m);
+            }
+        }
+    }
+
+    /** Moves all selected boxes by the same step, limited so that each of them stays on the screen. */
+    private void moveSelected(int dx, int dy) {
+        int left = Integer.MIN_VALUE;
+        int top = Integer.MIN_VALUE;
+        int right = Integer.MAX_VALUE;
+        int bottom = Integer.MAX_VALUE;
+        for (HudModule m : selected) {
+            left = Math.max(left, -m.x);
+            top = Math.max(top, -m.y);
+            right = Math.min(right, width - m.screenW() - m.x);
+            bottom = Math.min(bottom, height - m.screenH() - m.y);
+        }
+        int cx = Math.max(left, Math.min(Math.max(left, right), dx));
+        int cy = Math.max(top, Math.min(Math.max(top, bottom), dy));
+        if (cx != dx) guideX = -1;
+        if (cy != dy) guideY = -1;
+        for (HudModule m : selected) m.moveTo(m.x + cx, m.y + cy, width, height);
     }
 
     /** {new position, line it sits on or -1}: left edge, right edge or middle on the nearest line. */
@@ -201,6 +289,9 @@ public class EditScreen extends BaseScreen {
 
     @Override
     protected boolean onRelease() {
+        if (unpick != null) selected.remove(unpick);
+        unpick = null;
+        banding = false;
         dragging = null;
         guideX = guideY = -1;
         return false;
@@ -208,21 +299,38 @@ public class EditScreen extends BaseScreen {
 
     @Override
     protected boolean onScroll(double mx, double my, double vertical) {
-        HudModule m = dragging != null ? dragging : at(mx, my);
+        selected.retainAll(shown());
+        HudModule m = dragging != null && selected.contains(dragging) ? dragging : at(mx, my);
         if (m == null || vertical == 0) return false;
-        m.scale = Math.max(0.5f, Math.min(2f, Math.round((m.scale + (vertical > 0 ? 0.1f : -0.1f)) * 10) / 10f));
-        m.moveTo(m.x, m.y, width, height);
+        if (selected.contains(m)) {
+            for (HudModule o : selected) resize(o, vertical > 0);
+        } else {
+            resize(m, vertical > 0);
+        }
         return true;
+    }
+
+    private void resize(HudModule m, boolean bigger) {
+        m.scale = Math.max(0.5f, Math.min(2f, Math.round((m.scale + (bigger ? 0.1f : -0.1f)) * 10) / 10f));
+        m.moveTo(m.x, m.y, width, height);
     }
 
     @Override
     protected boolean onKey(int key) {
-        if (selected == null) return false;
+        selected.retainAll(shown());
+        if (selected.isEmpty()) return false;
         int dx = key == Mc.KEY_LEFT ? -1 : key == Mc.KEY_RIGHT ? 1 : 0;
         int dy = key == Mc.KEY_UP ? -1 : key == Mc.KEY_DOWN ? 1 : 0;
         if (dx == 0 && dy == 0) return false;
-        selected.moveTo(selected.x + dx, selected.y + dy, width, height);
+        moveSelected(dx, dy);
         return true;
+    }
+
+    /** Also when the game replaces the screen itself (kicked, quitting): nothing may be lost. */
+    @Override
+    public void removed() {
+        Config.save();
+        super.removed();
     }
 
     @Override

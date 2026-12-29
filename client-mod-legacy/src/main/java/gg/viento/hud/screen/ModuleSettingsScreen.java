@@ -349,7 +349,10 @@ public class ModuleSettingsScreen extends BaseScreen {
             return true;
         }
         if (inside(mx, my, px() + pw() - 76, py() + 7, 68, 16)) {
-            if (!(m.normalOnly && Modules.lightMode) && !m.blockedHere()) m.toggle();
+            if (!(m.normalOnly && Modules.lightMode) && !m.blockedHere()) {
+                m.toggle();
+                Config.save();
+            }
             return true;
         }
         String[] actions = actions();
@@ -364,9 +367,11 @@ public class ModuleSettingsScreen extends BaseScreen {
                     if (o != m) o.copyLook(m);
                 }
                 copied = true;
+                Config.save();
             } else {
                 m.resetSettings();
                 build();
+                Config.save();
             }
             return true;
         }
@@ -380,7 +385,10 @@ public class ModuleSettingsScreen extends BaseScreen {
         r.click(at, button);
         copied = false;
         if (r instanceof Slider) dragging = r;
-        else build(); // some rows only exist while a switch is on
+        else {
+            build(); // some rows only exist while a switch is on
+            Config.save();
+        }
         return true;
     }
 
@@ -393,7 +401,10 @@ public class ModuleSettingsScreen extends BaseScreen {
 
     @Override
     protected boolean onRelease() {
-        dragging = null;
+        if (dragging != null) {
+            dragging = null;
+            Config.save();
+        }
         return false;
     }
 
@@ -401,6 +412,13 @@ public class ModuleSettingsScreen extends BaseScreen {
     protected boolean onScroll(double mx, double my, double vertical) {
         scroll = Math.max(0, Math.min(maxScroll(), scroll - (int) Math.signum(vertical) * ROW));
         return true;
+    }
+
+    /** Also when the game replaces the screen itself (kicked, quitting): nothing may be lost. */
+    @Override
+    public void onGuiClosed() {
+        Config.save();
+        super.onGuiClosed();
     }
 
     @Override

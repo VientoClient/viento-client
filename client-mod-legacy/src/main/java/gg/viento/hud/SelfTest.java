@@ -158,6 +158,11 @@ final class SelfTest {
             Mc.setScreen(SCREENS.get(0).get());
         } else if (phase == STEP - 2 && i > 0) {
             shot(NAMES.get(i));
+        } else if (phase == STEP - 3 && "layouts".equals(NAMES.get(i))) {
+            pill();
+        } else if (phase == STEP - 1 && "layouts".equals(NAMES.get(i))) {
+            Servers.clear();
+            Config.save();
         }
     }
 
@@ -226,6 +231,7 @@ final class SelfTest {
         if (ticks == 26) commands();
         if (ticks == 28) {
             places();
+            servers();
             for (HudModule m : Modules.ALL) m.enabled = m == Modules.TOGGLE_SNEAK;
             Modules.TOGGLE_SNEAK.pressed();
         }
@@ -319,6 +325,68 @@ final class SelfTest {
         VientoHud.LOG.info("SELFTEST places ok ({} modules)", Modules.ALL.size());
     }
 
+    /** Own layout per server: names, leaving and joining, the file, a broken file. */
+    private static void servers() {
+        check("play.example.net".equals(Servers.key(" Play.Example.NET.:25565 ")) && "a.example:25566".equals(Servers.key("a.example:25566")), "server key");
+        check(Servers.key(null) == null && Servers.key("  ") == null && Servers.key(new String(new char[256]).replace('\0', 'a')) == null, "no server key");
+        Servers.clear();
+        HudModule fps = Modules.byId("fps");
+        fps.color = 1;
+        Servers.turnOn();
+        check(!Servers.available() && !Servers.own(), "own layout without a server");
+        Servers.join("a.example");
+        check(Servers.available() && !Servers.own(), "join");
+        Servers.turnOn();
+        check(Servers.own(), "turn on");
+        fps.color = 2;
+        check(!Config.toJson().has("_servers"), "servers in a share code");
+        Servers.join(null);
+        check(fps.color == 1 && !Servers.own(), "leave: " + fps.color);
+        Servers.join("A.example:25565");
+        check(fps.color == 2 && Servers.own(), "rejoin: " + fps.color);
+        // As after a restart, with the file saved while on the server.
+        Config.save();
+        Servers.clear();
+        fps.color = 5;
+        Config.load();
+        check(fps.color == 1, "general HUD in the file: " + fps.color);
+        Servers.join("a.example");
+        check(fps.color == 2, "server HUD in the file: " + fps.color);
+        Servers.turnOff();
+        check(fps.color == 1 && !Servers.own() && Presets.undo != null, "turn off");
+        Presets.undo();
+        check(Servers.own() && fps.color == 2, "undo turn off: " + fps.color);
+        Presets.undo();
+        check(!Servers.own() && fps.color == 1, "undo again: " + fps.color);
+        Presets.undo();
+        Servers.join(null);
+        check(!Servers.own() && fps.color == 1, "leave after undo: " + fps.color);
+        Servers.join("a.example");
+        check(Servers.own() && fps.color == 2, "rejoin after undo: " + fps.color);
+        Servers.clear();
+        try {
+            java.nio.file.Path file = Mc.configDir().toPath().resolve("viento-hud.json");
+            Files.write(file, "{\"_servers\":[1]}".getBytes(StandardCharsets.UTF_8));
+            Config.load();
+            Files.write(file, ("{\"fps\":{\"color\":3},\"_servers\":{\"bad\":5,\"b.example\":{\"fps\":\"x\",\"coords\":{\"color\":\"zz\"}},"
+                    + "\"c.example\":{\"fps\":{\"color\":4}}}}").getBytes(StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+        Config.load();
+        check(fps.color == 3, "general HUD next to broken entries: " + fps.color);
+        Servers.join("c.example");
+        check(fps.color == 4, "good entry: " + fps.color);
+        Servers.join("b.example");
+        check(Servers.own() && fps.color == 3, "broken entry: " + fps.color);
+        Servers.clear();
+        fps.color = 0;
+        Modules.byId("coords").color = 0;
+        Presets.undo = null;
+        Config.save();
+        VientoHud.LOG.info("SELFTEST servers ok");
+    }
+
     /** A hit on a stand that only this side knows: Combo and Reach must hear of it. */
     private static void attack() {
         EntityArmorStand stand = new EntityArmorStand(Mc.world());
@@ -365,6 +433,49 @@ final class SelfTest {
         fps.resetPlace();
         for (HudModule m : on) m.enabled = true;
         VientoHud.LOG.info("SELFTEST editor ok");
+        for (HudModule m : Modules.ALL) m.enabled = m == fps;
+        group(edit);
+        for (HudModule m : Modules.ALL) m.enabled = on.contains(m);
+    }
+
+    /** A rectangle around two boxes, then both dragged far out: same step, both still on the screen. */
+    private static void group(EditScreen edit) {
+        HudModule a = Modules.byId("fps");
+        HudModule b = Modules.byId("coords");
+        boolean was = b.enabled;
+        b.enabled = true;
+        int sw = width();
+        int sh = height();
+        a.moveTo(40, 40, sw, sh);
+        b.moveTo(60, 80, sw, sh);
+        int ax = a.x;
+        int ay = a.y;
+        int bx = b.x;
+        int by = b.y;
+        edit.press(20, 20, 0);
+        edit.dragTo(100, 90);
+        edit.letGo();
+        edit.press(a.x + 3, a.y + 3, 0);
+        edit.dragTo(sw * 3, sh * 3);
+        edit.letGo();
+        int dx = a.x - ax;
+        int dy = a.y - ay;
+        check(dx > 0 && dy > 0 && b.x - bx == dx && b.y - by == dy, "group drag: " + dx + " " + dy + " / " + (b.x - bx) + " " + (b.y - by));
+        check(a.x + a.screenW() <= sw && b.x + b.screenW() <= sw && a.y + a.screenH() <= sh && b.y + b.screenH() <= sh, "group off the screen");
+        a.resetPlace();
+        b.resetPlace();
+        b.enabled = was;
+        VientoHud.LOG.info("SELFTEST group ok");
+    }
+
+    /** Clicks the server pill of the layouts screen. */
+    private static void pill() {
+        Servers.join("play.example.net");
+        PresetScreen s = (PresetScreen) Mc.screen();
+        int[] at = s.ownSpot();
+        s.press(at[0], at[1], 0);
+        check(Servers.own(), "server pill");
+        VientoHud.LOG.info("SELFTEST server pill ok");
     }
 
     private static void language(String code) {
